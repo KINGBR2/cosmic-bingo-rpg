@@ -74,7 +74,9 @@ async function restoreLastLogin() {
   try {
     const saved = JSON.parse(localStorage.getItem(LAST_LOGIN_KEY) || "null");
     if (!saved?.characterName) return;
-    const response = await fetch(`/api/characters/search?q=${encodeURIComponent(saved.characterName)}`);
+    // Usa o catálogo completo para não perder personagens que não estejam
+    // entre os 10 primeiros resultados da busca rápida.
+    const response = await fetch("/api/characters", { cache: "no-store" });
     if (!response.ok) return;
     const characters = await response.json();
     const character = characters.find(item =>
@@ -311,6 +313,9 @@ socket.on("joined", data => {
   joined = true;
   isAdmin = data.isAdmin;
   myCard = data.card;
+
+  // Confirma a última seleção depois que o servidor aceita a entrada.
+  if (!isAdmin) saveLastLogin();
 
   $("entry").classList.add("hidden");
   $("game").classList.remove("hidden");
