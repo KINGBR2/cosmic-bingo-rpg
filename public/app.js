@@ -40,6 +40,22 @@ function normalize(value) {
 }
 
 const LAST_LOGIN_KEY = "cosmicBingoLastLogin";
+const PRIZE_BACKUP_KEY = "cosmicBingoPrizeBackup";
+
+function savePrizeBackup(prizes) {
+  try {
+    localStorage.setItem(PRIZE_BACKUP_KEY, JSON.stringify(prizes));
+  } catch (_) {}
+}
+
+function restorePrizeBackup() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PRIZE_BACKUP_KEY) || "null");
+    if (Array.isArray(saved) && saved.length === 30) {
+      socket.emit("restorePrizes", saved);
+    }
+  } catch (_) {}
+}
 
 function saveLastLogin() {
   if (!selectedCharacter || selectedCharacter.id === "magneto") return;
@@ -317,6 +333,7 @@ socket.on("joined", data => {
   );
 
   if (latestState) renderState(latestState);
+  if (isAdmin) restorePrizeBackup();
 });
 
 // Estado do jogo.
@@ -545,11 +562,23 @@ function renderPrizes(prizes) {
     save.textContent = "Salvar brinde";
 
     save.addEventListener("click", () => {
-      socket.emit("editPrize", {
+      const updated = {
         id: prize.id,
-        name: name.value,
-        description: description.value
+        name: name.value.trim() || `Prêmio ${String(prize.id).padStart(2, "0")}`,
+        description: description.value.trim()
+      };
+      const current = Array.isArray(latestState?.prizes) ? latestState.prizes : [];
+      const backup = Array.from({ length: 30 }, (_, index) => {
+        const id = index + 1;
+        const existing = current.find(item => Number(item.id) === id) || {
+          id,
+          name: `Prêmio ${String(id).padStart(2, "0")}`,
+          description: "Edite este prêmio no painel do Magneto."
+        };
+        return id === prize.id ? updated : existing;
       });
+      savePrizeBackup(backup);
+      socket.emit("editPrize", updated);
     });
 
     row.append(title, name, description, save);
@@ -602,6 +631,9 @@ if (closeHowToWin) closeHowToWin.addEventListener("click", () => $("howToWinModa
 // Confirma visualmente quando o servidor gravar a edição do prêmio.
 socket.on("prizeSaved", data => {
   showToast(`✅ ${data.name} salvo no servidor!`);
+});
+socket.on("prizeBackupRestored", () => {
+  showToast("✅ Backup dos 30 prêmios recuperado!");
 });
 
 // Salva a última seleção também quando a página estiver sendo fechada/atualizada.
