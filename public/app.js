@@ -9,6 +9,7 @@ let latestState = null;
 let selectedAvatar = 0;
 let selectedCharacter = null;
 let selectedImage = null;
+let selectedUploadedUrl = null;
 let searchTimer = null;
 let searchController = null;
 
@@ -49,8 +50,12 @@ function updateAdminField() {
 function clearAvatarPicker(message) {
   avatarHost.innerHTML = "";
   selectedImage = null;
+  selectedUploadedUrl = null;
   selectedAvatar = 0;
   $("avatarIndex").value = "0";
+  $("avatarFile").value = "";
+  $("uploadPreview").classList.add("hidden");
+  $("uploadPreviewImage").removeAttribute("src");
 
   const info = document.createElement("p");
   info.className = "hint";
@@ -226,7 +231,11 @@ function renderImages(images) {
     button.addEventListener("click", () => {
       selectedAvatar = index;
       selectedImage = image.url;
+      selectedUploadedUrl = null;
       $("avatarIndex").value = String(index);
+      $("avatarFile").value = "";
+      $("uploadPreview").classList.add("hidden");
+      $("uploadPreviewImage").removeAttribute("src");
 
       avatarHost.querySelectorAll(".avatar-choice").forEach(item => {
         item.classList.remove("selected");
@@ -238,6 +247,51 @@ function renderImages(images) {
     avatarHost.append(button);
   });
 }
+
+// Envio de foto própria com validação no servidor.
+$("avatarFile").addEventListener("change", async () => {
+  const file = $("avatarFile").files?.[0];
+  if (!file) return;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    showToast("Use uma imagem JPG, PNG ou WEBP.");
+    $("avatarFile").value = "";
+    return;
+  }
+  if (file.size > 4 * 1024 * 1024) {
+    showToast("A imagem precisa ter no máximo 4 MB.");
+    $("avatarFile").value = "";
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("avatar", file);
+  const uploadButton = $("uploadAvatarButton");
+  uploadButton.disabled = true;
+  uploadButton.textContent = "Enviando foto...";
+  try {
+    const response = await fetch("/api/avatar", { method: "POST", body: formData });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Não foi possível enviar a imagem.");
+    selectedImage = result.url;
+    selectedUploadedUrl = result.url;
+    selectedAvatar = 0;
+    $("avatarIndex").value = "0";
+    $("uploadPreviewImage").src = result.url;
+    $("uploadPreview").classList.remove("hidden");
+    avatarHost.querySelectorAll(".avatar-choice").forEach(item => item.classList.remove("selected"));
+    showToast("Foto enviada! Ela será usada como seu avatar.");
+  } catch (error) {
+    showToast(error.message || "Falha ao enviar a foto.");
+    $("avatarFile").value = "";
+  } finally {
+    uploadButton.disabled = false;
+    uploadButton.textContent = "Usar minha foto";
+  }
+});
+
+$("uploadAvatarButton").addEventListener("click", () => {
+  if (!$("avatarFile").files?.length) $("avatarFile").click();
+});
 
 // Digitação e busca de sugestões.
 $("character").addEventListener("input", () => {
@@ -276,7 +330,8 @@ $("joinForm").addEventListener("submit", event => {
   socket.emit("join", {
     character: selectedCharacter.name,
     adminPassword: $("adminPassword").value,
-    avatarIndex: selectedAvatar
+    avatarIndex: selectedAvatar,
+    avatarUrl: selectedUploadedUrl
   });
 });
 
@@ -290,7 +345,7 @@ socket.on("joined", data => {
   $("game").classList.remove("hidden");
 
   $("playerName").textContent = data.character;
-  $("profileAvatar").src = selectedImage;
+  $("profileAvatar").src = data.avatarUrl || selectedImage;
 
   $("adminBadge").classList.toggle("hidden", !isAdmin);
   $("adminPanel").classList.toggle("hidden", !isAdmin);
