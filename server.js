@@ -213,7 +213,6 @@ function makeCard() {
 
 function publicState(forAdmin = false) {
   const result = {
-    prizes: state.prizes,
     drawn: state.drawn,
     drawRecords: state.drawRecords,
     eventStatus: state.eventStatus,
@@ -227,6 +226,7 @@ function publicState(forAdmin = false) {
     }))
   };
   if (forAdmin) {
+    result.prizes = state.prizes;
     result.adminCards = Object.values(state.players).map(p => ({
       character: p.character,
       card: p.card,
@@ -400,19 +400,22 @@ io.on("connection", socket => {
     let prize = null;
     if (type === "full") {
       state.eventStatus = "finished";
-      const nextPrize = [...state.prizes].sort((a, b) => Number(a.id) - Number(b.id))
-        .find(item => !state.prizesAwarded.includes(item.id));
-      if (nextPrize) {
-        prize = nextPrize;
-        state.prizesAwarded.push(nextPrize.id);
-        state.drawRecords.push({
-          number: state.drawn[state.drawn.length - 1] || null,
-          prizeId: nextPrize.id,
-          prizeName: nextPrize.name,
-          prizeDescription: nextPrize.description,
-          winner: player.character
-        });
-      }
+    }
+
+    // Cada vitória válida recebe o próximo prêmio disponível, sem depender da categoria.
+    const nextPrize = [...state.prizes].sort((a, b) => Number(a.id) - Number(b.id))
+      .find(item => !state.prizesAwarded.includes(Number(item.id)));
+    if (nextPrize) {
+      prize = nextPrize;
+      state.prizesAwarded.push(Number(nextPrize.id));
+      state.drawRecords.push({
+        number: state.drawn[state.drawn.length - 1] || null,
+        prizeId: nextPrize.id,
+        prizeName: nextPrize.name,
+        prizeDescription: nextPrize.description,
+        winner: player.character,
+        category: type
+      });
     }
 
     saveState();
