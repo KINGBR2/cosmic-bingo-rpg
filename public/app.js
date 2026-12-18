@@ -256,12 +256,15 @@ socket.on("joined", data => {
   $("game").classList.remove("hidden");
 
   $("playerName").textContent = data.character;
-  $("profileAvatar").src = data.avatarUrl || selectedImage || "";\n  $("cardPanel").classList.toggle("hidden", isAdmin);\n  $("adminCardsPanel").classList.toggle("hidden", !isAdmin);\n  $("howToWinButton").classList.remove("hidden");
+  $("profileAvatar").src = data.avatarUrl || selectedImage || "";
+  $("cardPanel").classList.toggle("hidden", isAdmin);
+  $("howToWinButton").classList.remove("hidden");
 
   $("adminBadge").classList.toggle("hidden", !isAdmin);
   $("adminPanel").classList.toggle("hidden", !isAdmin);
 
-  if (!isAdmin && myCard) renderCard();\n  else $("card").innerHTML = "";
+  if (!isAdmin && myCard) renderCard();
+  else $("card").innerHTML = "";
 
   showToast(
     isAdmin
@@ -415,7 +418,8 @@ function renderState(state) {
     $("prizeHistory").append(row);
   });
 
-  if (isAdmin) { renderPrizes(state.prizes); renderAdminCards(state.adminCards || []); }\n  renderWinnerHistory(state.winners || {});
+  if (isAdmin) { renderPrizes(state.prizes); renderAdminCards(state.adminCards || []); }
+  renderWinnerHistory(state.winners || {});
 }
 
 // Editor dos brindes.
@@ -479,7 +483,8 @@ $("finishButton").addEventListener("click", () => {
 
 $("resetButton").addEventListener("click", () => {
   if (confirm("Apagar os números e brindes sorteados e voltar ao início?")) {
-    $("winnerBanner").classList.add("hidden");\n    socket.emit("eventControl", "reset");
+    $("winnerBanner").classList.add("hidden");
+    socket.emit("eventControl", "reset");
   }
 });
 
