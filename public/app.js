@@ -116,37 +116,36 @@ async function selectCharacter(character) {
   await searchCharacterImages(character);
 }
 
-// Busca imagens no Wikimedia Commons com consultas progressivamente mais amplas.
+// Busca arte dos personagens (quadrinhos, animações e material promocional), evitando cosplay.
 async function searchCharacterImages(character) {
-  const aliases = {
-    magneto: ["Magneto Marvel", "Erik Lehnsherr"],
-    "iron-man": ["Iron Man Marvel", "Tony Stark"],
-    "spider-man": ["Spider-Man Marvel", "Peter Parker"],
-    "captain-america": ["Captain America Marvel", "Steve Rogers"],
-    thor: ["Thor Marvel", "Thor Odinson"],
-    hulk: ["Hulk Marvel", "Bruce Banner"],
-    "black-panther": ["Black Panther Marvel", "TChalla"],
-    "doctor-strange": ["Doctor Strange Marvel", "Stephen Strange"],
-    wolverine: ["Wolverine Marvel", "Logan Marvel"],
-    deadpool: ["Deadpool Marvel", "Wade Wilson"],
-    "scarlet-witch": ["Scarlet Witch Marvel", "Wanda Maximoff"],
-    thanos: ["Thanos Marvel"],
-    batman: ["Batman DC Comics", "Bruce Wayne"],
-    superman: ["Superman DC Comics", "Clark Kent"],
-    "wonder-woman": ["Wonder Woman DC Comics", "Diana Prince"],
-    flash: ["The Flash DC Comics", "Barry Allen"],
-    joker: ["Joker DC Comics", "The Joker"],
-    "harley-quinn": ["Harley Quinn DC Comics", "Harleen Quinzel"],
-    aquaman: ["Aquaman DC Comics", "Arthur Curry"],
-    darkseid: ["Darkseid DC Comics"]
+  const names = {
+    magneto: ["Magneto comic book art", "Magneto Marvel comic cover", "Magneto X-Men animation"],
+    "iron-man": ["Iron Man comic book art", "Iron Man Marvel comic cover", "Iron Man animation"],
+    "spider-man": ["Spider-Man comic book art", "Spider-Man Marvel comic cover", "Spider-Man animation"],
+    "captain-america": ["Captain America comic book art", "Captain America Marvel comic cover", "Captain America animation"],
+    thor: ["Thor Marvel comic book art", "Thor comic cover", "Thor animation"],
+    hulk: ["Hulk Marvel comic book art", "Hulk comic cover", "Hulk animation"],
+    "black-panther": ["Black Panther Marvel comic book art", "Black Panther comic cover", "Black Panther animation"],
+    "doctor-strange": ["Doctor Strange Marvel comic book art", "Doctor Strange comic cover", "Doctor Strange animation"],
+    wolverine: ["Wolverine Marvel comic book art", "Wolverine comic cover", "Wolverine animation"],
+    deadpool: ["Deadpool Marvel comic book art", "Deadpool comic cover", "Deadpool illustration"],
+    "scarlet-witch": ["Scarlet Witch Marvel comic book art", "Scarlet Witch comic cover", "Wanda Maximoff animation"],
+    thanos: ["Thanos Marvel comic book art", "Thanos comic cover", "Thanos animation"],
+    batman: ["Batman DC comic book art", "Batman comic cover", "Batman animation"],
+    superman: ["Superman DC comic book art", "Superman comic cover", "Superman animation"],
+    "wonder-woman": ["Wonder Woman DC comic book art", "Wonder Woman comic cover", "Wonder Woman animation"],
+    flash: ["Flash DC comic book art", "Flash comic cover", "Flash animation"],
+    joker: ["Joker DC comic book art", "Joker comic cover", "Joker animation"],
+    "harley-quinn": ["Harley Quinn DC comic book art", "Harley Quinn comic cover", "Harley Quinn animation"],
+    aquaman: ["Aquaman DC comic book art", "Aquaman comic cover", "Aquaman animation"],
+    darkseid: ["Darkseid DC comic book art", "Darkseid comic cover", "Darkseid animation"]
   };
 
-  const queries = aliases[character.id] || [
-    `${character.name} ${character.universe}`,
-    character.name
+  const queries = names[character.id] || [
+    `${character.name} ${character.universe} comic book art`,
+    `${character.name} ${character.universe} comic cover`
   ];
-
-  const rejected = /logo|icon|symbol|emblem|flag|font|meme|sprite sheet/i;
+  const rejected = /cosplay|cosplayer|costume|convention|comic.?con|fan.?made|dressed.?as|真人|コスプレ|logo|icon|symbol|emblem|flag|meme/i;
   const collected = [];
 
   try {
@@ -156,57 +155,44 @@ async function searchCharacterImages(character) {
         format: "json",
         origin: "*",
         generator: "search",
-        gsrsearch: query,
+        gsrsearch: `${query} -cosplay -cosplayer -costume -convention -comiccon`,
         gsrnamespace: "6",
-        gsrlimit: "30",
+        gsrlimit: "40",
         prop: "imageinfo",
         iiprop: "url|size",
-        iiurlwidth: "640"
+        iiurlwidth: "700"
       });
 
-      const response = await fetch(
-        `https://commons.wikimedia.org/w/api.php?${params}`
-      );
+      const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`);
       if (!response.ok) continue;
-
       const data = await response.json();
+
       Object.values(data.query?.pages || {}).forEach(page => {
         const info = page.imageinfo?.[0];
-        if (!info?.thumburl) return;
-        if (rejected.test(page.title)) return;
-        if (info.width && info.height && info.width < 250 && info.height < 250) return;
+        if (!info?.thumburl || rejected.test(page.title)) return;
+        if (info.width && info.height && info.width < 300 && info.height < 300) return;
 
         const title = page.title.replace(/^File:/, "");
         const titleNorm = normalize(title);
-        const nameNorm = normalize(character.name);
-        const queryNorm = normalize(query);
-        let score = 0;
-
-        if (titleNorm.includes(nameNorm) || nameNorm.includes(titleNorm)) score += 8;
-        if (titleNorm.includes(queryNorm)) score += 5;
-        if (info.width >= 700 || info.height >= 700) score += 2;
+        const queryWords = query.split(" ").filter(word => word.length > 3);
+        const matches = queryWords.filter(word => titleNorm.includes(normalize(word))).length;
 
         collected.push({
           url: info.thumburl,
           title,
-          score
+          score: matches * 3 + (info.width >= 900 ? 2 : 0)
         });
       });
-
-      // Se já temos opções suficientes, não precisamos ampliar a busca.
-      if (collected.length >= 8) break;
     }
 
     const images = collected
       .sort((a, b) => b.score - a.score)
-      .filter((image, index, list) =>
-        list.findIndex(item => item.url === image.url) === index
-      )
+      .filter((image, index, list) => list.findIndex(item => item.url === image.url) === index)
       .slice(0, 3);
 
     renderImages(images);
   } catch (error) {
-    console.error("Erro ao buscar imagens:", error);
+    console.error("Erro ao buscar arte do personagem:", error);
     clearAvatarPicker("Não foi possível carregar as imagens. Tente novamente.");
   }
 }
