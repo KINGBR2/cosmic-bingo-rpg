@@ -239,32 +239,21 @@ function hasLine(card, drawn, cells) {
   return cells.every(([r, c]) => card[r][c] === "LIVRE" || drawn.includes(card[r][c]));
 }
 
-function checkWinners() {
-  const lines = {
-    horizontal: Array.from({length:5}, (_,r) => Array.from({length:5},(_,c)=>[r,c])),
-    vertical: Array.from({length:5}, (_,c) => Array.from({length:5},(_,r)=>[r,c])),
-    diagonal: [
-      Array.from({length:5},(_,i)=>[i,i]),
-      Array.from({length:5},(_,i)=>[i,4-i])
-    ]
-  };
-  for (const player of Object.values(state.players)) {
-    for (const type of ["horizontal","vertical","diagonal"]) {
-      if (state.winners[type]) continue;
-      if (lines[type].some(line => hasLine(player.card, state.drawn, line))) {
-        state.winners[type] = player.character;
-        io.emit("winAnnouncement", { character: player.character, type });
-      }
-    }
-    if (!state.winners.full && player.card.every(row =>
-      row.every(value => value === "LIVRE" || state.drawn.includes(value))
-    )) {
-      state.winners.full = player.character;
-      state.eventStatus = "finished";
-      io.emit("winAnnouncement", { character: player.character, type: "full" });
-      break;
-    }
+function winningLines(type) {
+  if (type === "horizontal") return Array.from({length:5}, (_,r) => Array.from({length:5},(_,c)=>[r,c]));
+  if (type === "vertical") return Array.from({length:5}, (_,c) => Array.from({length:5},(_,r)=>[r,c]));
+  if (type === "diagonal") return [
+    Array.from({length:5},(_,i)=>[i,i]),
+    Array.from({length:5},(_,i)=>[i,4-i])
+  ];
+  return [];
+}
+
+function playerHasClaim(card, type) {
+  if (type === "full") {
+    return card.every(row => row.every(value => value === "LIVRE" || state.drawn.includes(value)));
   }
+  return winningLines(type).some(line => hasLine(card, state.drawn, line));
 }
 
 // Controle de conexões ativas por personagem
@@ -371,7 +360,6 @@ io.on("connection", socket => {
     ];
 
     state.drawn.push(number);
-    checkWinners();
 
     const used = new Set(
       state.drawRecords.map(r => r.prizeId)
@@ -399,6 +387,32 @@ io.on("connection", socket => {
     saveState();
 
     io.emit("numberDrawn", { number, prize });
+    broadcast();
+  });
+
+  socket.on("claimBingo", type => {
+    const allowed = ["horizontal", "vertical", "diagonal", "full"];
+    if (!socket.data.playerKey || socket.data.isAdmin) {
+      return socket.emit("errorMessage", "Entre como jogador para anunciar seu bingo.");
+    }
+    if (!allowed.includes(type)) {
+      return socket.emit("errorMessage", "Categoria de bingo inválida.");
+    }
+    if (state.eventStatus !== "active" && state.eventStatus !== "paused") {
+      return socket.emit("errorMessage", "A partida não está em andamento.");
+    }
+    if (state.winners[type]) {
+      return socket.emit("errorMessage", "Essa categoria já tem um vencedor.");
+    }
+    const player = state.players[socket.data.playerKey];
+    if (!player || !playerHasClaim(player.card, type)) {
+      return socket.emit("errorMessage", "Ainda não completou essa categoria. Confira os números sorteados!");
+    }
+
+    state.winners[type] = player.character;
+    if (type === "full") state.eventStatus = "finished";
+    saveState();
+    io.emit("winAnnouncement", { character: player.character, type });
     broadcast();
   });
 
