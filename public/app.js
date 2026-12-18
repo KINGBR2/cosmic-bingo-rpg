@@ -40,22 +40,6 @@ function normalize(value) {
 }
 
 const LAST_LOGIN_KEY = "cosmicBingoLastLogin";
-const PRIZE_BACKUP_KEY = "cosmicBingoPrizeBackup";
-
-function savePrizeBackup(prizes) {
-  try {
-    localStorage.setItem(PRIZE_BACKUP_KEY, JSON.stringify(prizes));
-  } catch (_) {}
-}
-
-function restorePrizeBackup() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(PRIZE_BACKUP_KEY) || "null");
-    if (Array.isArray(saved) && saved.length === 30) {
-      socket.emit("restorePrizes", saved);
-    }
-  } catch (_) {}
-}
 
 function saveLastLogin() {
   if (!selectedCharacter || selectedCharacter.id === "magneto") return false;
@@ -377,7 +361,6 @@ socket.on("joined", data => {
   );
 
   if (latestState) renderState(latestState);
-  if (isAdmin) restorePrizeBackup();
 });
 
 // Estado do jogo.
@@ -561,7 +544,7 @@ function renderState(state) {
     $("prizeHistory").append(row);
   });
 
-  if (isAdmin) { renderPrizes(state.prizes); renderAdminCards(state.adminCards || []); }
+  if (isAdmin) { renderPrizes(state.prizesByCategory || {}); renderAdminCards(state.adminCards || []); }
   renderWinnerHistory(state.winners || {});
   renderPlayerRoster(state.players || []);
   updateClaimButtons(state);
@@ -578,51 +561,71 @@ function updateClaimButtons(state) {
   });
 }
 
-// Editor dos brindes.
-function renderPrizes(prizes) {
+// Editor de prêmios: cada categoria tem uma lista e uma ordem independente.
+let selectedPrizeCategory = "horizontal";
+const prizeCategoryLabels = {
+  horizontal: "Horizontal",
+  vertical: "Vertical",
+  diagonal: "Diagonal",
+  full: "SUPER BINGO"
+};
+
+function renderPrizes(prizesByCategory) {
   const host = $("prizeEditor");
   host.innerHTML = "";
+  const tabs = document.createElement("div");
+  tabs.className = "admin-controls";
+  tabs.style.marginBottom = "14px";
+
+  Object.entries(prizeCategoryLabels).forEach(([category, label]) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = category === selectedPrizeCategory ? "primary" : "secondary";
+    tab.textContent = label;
+    tab.addEventListener("click", () => {
+      selectedPrizeCategory = category;
+      renderPrizes(latestState?.prizesByCategory || prizesByCategory);
+    });
+    tabs.append(tab);
+  });
+  host.append(tabs);
+
+  const heading = document.createElement("p");
+  heading.className = "hint";
+  heading.textContent = "Editando: " + prizeCategoryLabels[selectedPrizeCategory] + ". Os prêmios são entregues em ordem somente dentro desta categoria.";
+  host.append(heading);
+
+  const prizes = Array.isArray(prizesByCategory[selectedPrizeCategory])
+    ? prizesByCategory[selectedPrizeCategory] : [];
 
   prizes.forEach(prize => {
     const row = document.createElement("div");
     row.className = "prize-row";
 
     const title = document.createElement("b");
-    title.textContent =
-      `BRINDE ${String(prize.id).padStart(2, "0")}`;
+    title.textContent = "PRÊMIO " + String(prize.id).padStart(2, "0");
 
     const name = document.createElement("input");
-    name.value = prize.name;
+    name.value = prize.name || "";
     name.maxLength = 60;
     name.placeholder = "Nome do prêmio";
 
     const description = document.createElement("input");
-    description.value = prize.description;
+    description.value = prize.description || "";
     description.maxLength = 180;
     description.placeholder = "Descrição do prêmio";
 
     const save = document.createElement("button");
     save.className = "secondary";
-    save.textContent = "Salvar brinde";
-
+    save.type = "button";
+    save.textContent = "Salvar prêmio";
     save.addEventListener("click", () => {
-      const updated = {
+      socket.emit("editCategoryPrize", {
+        category: selectedPrizeCategory,
         id: prize.id,
-        name: name.value.trim() || `Prêmio ${String(prize.id).padStart(2, "0")}`,
+        name: name.value.trim(),
         description: description.value.trim()
-      };
-      const current = Array.isArray(latestState?.prizes) ? latestState.prizes : [];
-      const backup = Array.from({ length: 30 }, (_, index) => {
-        const id = index + 1;
-        const existing = current.find(item => Number(item.id) === id) || {
-          id,
-          name: `Prêmio ${String(id).padStart(2, "0")}`,
-          description: "Edite este prêmio no painel do Magneto."
-        };
-        return id === prize.id ? updated : existing;
       });
-      savePrizeBackup(backup);
-      socket.emit("editPrize", updated);
     });
 
     row.append(title, name, description, save);
@@ -674,10 +677,8 @@ if (closeHowToWin) closeHowToWin.addEventListener("click", () => $("howToWinModa
 
 // Confirma visualmente quando o servidor gravar a edição do prêmio.
 socket.on("prizeSaved", data => {
-  showToast(`✅ ${data.name} salvo no servidor!`);
-});
-socket.on("prizeBackupRestored", () => {
-  showToast("✅ Backup dos 30 prêmios recuperado!");
+  const category = prizeCategoryLabels[data.category] || "categoria";
+  showToast(`✅ ${data.name} salvo em ${category}!`);
 });
 
 // Salva a última seleção também quando a página estiver sendo fechada/atualizada.
