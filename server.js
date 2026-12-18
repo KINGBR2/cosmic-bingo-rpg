@@ -450,6 +450,7 @@ io.on("connection", socket => {
     });
 
     saveState();
+    socket.emit("prizeSaved", { id: prize.id, name: prize.name });
     broadcast();
   });
 
