@@ -114,6 +114,14 @@ function saveState() {
   }, null, 2));
 }
 
+// Magneto é exclusivamente administrador: remove qualquer cartela antiga dele.
+for (const [key, player] of Object.entries(state.players)) {
+  if (player.characterId === "magneto" || findCharacter(player.character)?.id === "magneto") {
+    delete state.players[key];
+  }
+}
+saveState();
+
 // Upload de avatar: valida a assinatura real do arquivo antes de gravar.
 app.post("/api/avatar", (req, res) => {
   avatarUpload.single("avatar")(req, res, error => {
