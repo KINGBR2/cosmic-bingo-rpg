@@ -91,10 +91,10 @@ const characters = [
     aliases: ["wonder woman", "mulher maravilha", "diana prince"]
   },
   {
-    id: "flash",
-    name: "Flash",
+    id: "flash-barry-allen",
+    name: "Flash (Barry Allen)",
     universe: "DC",
-    aliases: ["flash", "the flash", "barry allen"]
+    aliases: ["flash", "the flash", "barry allen", "flash barry allen"]
   },
   {
     id: "joker",
@@ -493,10 +493,10 @@ const characters = [
     aliases: ["brainiac"]
   },
   {
-    id: "reverse-flash",
-    name: "Flash Reverso",
+    id: "reverse-flash-eobard-thawne",
+    name: "Flash Reverso (Eobard Thawne)",
     universe: "DC",
-    aliases: ["reverse flash", "flash reverso", "eobard thawne"]
+    aliases: ["reverse flash", "flash reverso", "eobard thawne", "flash reverso eobard thawne"]
   },
   {
     id: "blue-beetle",
@@ -521,6 +521,49 @@ const characters = [
     name: "Superboy",
     universe: "DC",
     aliases: ["superboy", "conner kent"]
+  },
+
+  {
+    id: "flash-jay-garrick",
+    name: "Flash (Jay Garrick)",
+    universe: "DC",
+    aliases: ["jay garrick", "flash jay garrick"]
+  },
+  {
+    id: "flash-wally-west",
+    name: "Flash (Wally West)",
+    universe: "DC",
+    aliases: ["wally west", "flash wally west"]
+  },
+  {
+    id: "flash-bart-allen",
+    name: "Flash (Bart Allen)",
+    universe: "DC",
+    aliases: ["bart allen", "impulse", "flash bart allen"]
+  },
+  {
+    id: "flash-wallace-west",
+    name: "Flash (Wallace West)",
+    universe: "DC",
+    aliases: ["wallace west", "ace west", "flash wallace west"]
+  },
+  {
+    id: "flash-avery-ho",
+    name: "Flash (Avery Ho)",
+    universe: "DC",
+    aliases: ["avery ho", "flash avery ho"]
+  },
+  {
+    id: "zoom-hunter-zolomon",
+    name: "Zoom (Hunter Zolomon)",
+    universe: "DC",
+    aliases: ["zoom", "hunter zolomon", "zoom hunter zolomon"]
+  },
+  {
+    id: "godspeed",
+    name: "Godspeed (August Heart)",
+    universe: "DC",
+    aliases: ["godspeed", "august heart"]
   }
 ];
 
