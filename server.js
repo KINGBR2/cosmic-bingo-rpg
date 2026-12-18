@@ -439,7 +439,7 @@ io.on("connection", socket => {
       state.eventStatus = "active";
     } else if (action === "pause" && state.eventStatus === "active") {
       state.eventStatus = "paused";
-    } else if (action === "finish") {
+    } else if (action === "finish" && state.winners.full) {
       state.eventStatus = "finished";
     } else if (action === "reset") {
       state.drawn = [];
