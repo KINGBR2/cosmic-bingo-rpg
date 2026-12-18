@@ -12,10 +12,20 @@
 <form id="joinForm">
 <label for="character">Nome do personagem</label><input id="character" maxlength="28" placeholder="Ex.: Homem-Aranha" required>
 <div id="avatarPicker" class="avatar-picker" aria-label="Escolha uma imagem de perfil"></div>
+<div class="avatar-upload">
+  <label for="avatarFile">Ou escolha uma foto do seu dispositivo</label>
+  <input id="avatarFile" type="file" accept="image/jpeg,image/png,image/webp">
+  <button id="uploadAvatarButton" class="secondary" type="button">Usar minha foto</button>
+  <div id="uploadPreview" class="upload-preview hidden">
+    <img id="uploadPreviewImage" alt="Prévia da sua foto">
+    <span>Prévia da foto selecionada</span>
+  </div>
+  <small>JPG, PNG ou WEBP • máximo de 4 MB.</small>
+</div>
 <input id="avatarIndex" type="hidden" value="0">
 <div id="adminField" class="hidden"><label for="adminPassword">Senha administrativa do Magneto</label><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Senha do administrador"></div>
 <button class="primary" type="submit">Entrar no mapa</button></form>
-<small>As três opções de avatar são artes originais estilizadas e personalizadas com base no nome digitado. O nome Magneto exige senha administrativa.</small>
+<small>Escolha uma das imagens disponíveis ou envie sua própria foto. O nome Magneto exige senha administrativa.</small>
 </section>
 <section id="game" class="hidden">
 <div class="topline"><div><span class="muted">PERSONAGEM</span><strong id="playerName">—</strong></div><img id="profileAvatar" class="profile-avatar" alt="Imagem de perfil"><span id="adminBadge" class="badge hidden">ADMIN MAGNETO</span></div>
