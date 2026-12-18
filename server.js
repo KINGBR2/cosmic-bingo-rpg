@@ -5,6 +5,8 @@ const http = require("http");
 const { Server } = require("socket.io");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
+const multer = require("multer");
 
 const {
   characters,
@@ -26,6 +28,18 @@ const DATA_DIR = process.env.DATA_DIR || __dirname;
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const DATA_FILE = path.join(DATA_DIR, "data.json");
+const AVATAR_DIR = path.join(DATA_DIR, "avatars");
+fs.mkdirSync(AVATAR_DIR, { recursive: true });
+app.use("/uploads/avatars", express.static(AVATAR_DIR, { maxAge: "7d" }));
+
+const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 4 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, callback) => {
+    const ok = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
+    callback(ok ? null : new Error("Formato inválido. Use JPG, PNG ou WEBP."), ok);
+  }
+});
 
 const defaultPrizes = Array.from({ length: 30 }, (_, i) => ({
   id: i + 1,
@@ -96,6 +110,25 @@ function saveState() {
     eventStatus: state.eventStatus
   }, null, 2));
 }
+
+// Upload de avatar: valida a assinatura real do arquivo antes de gravar.
+app.post("/api/avatar", (req, res) => {
+  avatarUpload.single("avatar")(req, res, error => {
+    if (error) return res.status(400).json({ error: error.message || "Falha no envio." });
+    if (!req.file) return res.status(400).json({ error: "Selecione uma imagem." });
+
+    const b = req.file.buffer;
+    const jpeg = b.length >= 3 && b[0] === 255 && b[1] === 216 && b[2] === 255;
+    const png = b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+    const webp = b.length >= 12 && b.toString("ascii",0,4) === "RIFF" && b.toString("ascii",8,12) === "WEBP";
+    if (!jpeg && !png && !webp) return res.status(400).json({ error: "Imagem inválida. Envie JPG, PNG ou WEBP." });
+
+    const ext = jpeg ? ".jpg" : png ? ".png" : ".webp";
+    const filename = crypto.randomUUID() + ext;
+    fs.writeFileSync(path.join(AVATAR_DIR, filename), b);
+    res.status(201).json({ url: "/uploads/avatars/" + filename });
+  });
+});
 
 // Busca de personagens
 app.get("/api/characters/search", (req, res) => {
@@ -171,6 +204,7 @@ function publicState() {
       character: p.character,
       characterId: p.characterId || null,
       avatarIndex: p.avatarIndex,
+      avatarUrl: p.avatarUrl || null,
       card: p.card
     }))
   };
@@ -225,18 +259,27 @@ io.on("connection", socket => {
       0,
       Math.min(2, Number(data.avatarIndex) || 0)
     );
+    const requestedAvatarUrl = typeof data.avatarUrl === "string" ? data.avatarUrl : "";
+    const filename = path.basename(requestedAvatarUrl);
+    const storedAvatar = path.join(AVATAR_DIR, filename);
+    const avatarUrl = requestedAvatarUrl.startsWith("/uploads/avatars/") &&
+      filename === requestedAvatarUrl.slice("/uploads/avatars/".length) &&
+      fs.existsSync(storedAvatar) && fs.statSync(storedAvatar).isFile()
+        ? requestedAvatarUrl : null;
 
     if (!state.players[key]) {
       state.players[key] = {
         character: character.name,
         characterId: character.id,
         card: makeCard(),
-        avatarIndex
+        avatarIndex,
+        avatarUrl
       };
     } else {
       state.players[key].character = character.name;
       state.players[key].characterId = character.id;
       state.players[key].avatarIndex = avatarIndex;
+      state.players[key].avatarUrl = avatarUrl;
     }
 
     activeCharacters.set(character.id, socket.id);
@@ -252,6 +295,7 @@ io.on("connection", socket => {
       characterId: character.id,
       card: state.players[key].card,
       avatarIndex: state.players[key].avatarIndex,
+      avatarUrl: state.players[key].avatarUrl || null,
       isAdmin
     });
 
