@@ -420,6 +420,18 @@ function renderState(state) {
 
   if (isAdmin) { renderPrizes(state.prizes); renderAdminCards(state.adminCards || []); }
   renderWinnerHistory(state.winners || {});
+  updateClaimButtons(state);
+}
+
+function updateClaimButtons(state) {
+  const categories = ["horizontal", "vertical", "diagonal", "full"];
+  categories.forEach(type => {
+    const button = $(`claim${type[0].toUpperCase()}${type.slice(1)}`);
+    if (!button) return;
+    const winner = state.winners?.[type];
+    button.disabled = isAdmin || Boolean(winner) || !["active", "paused"].includes(state.eventStatus);
+    if (winner) button.textContent = type === "full" ? `SUPER BINGO — ${winner}` : `BINGO ${type.toUpperCase()} — ${winner}`;
+  });
 }
 
 // Editor dos brindes.
@@ -461,6 +473,17 @@ function renderPrizes(prizes) {
     host.append(row);
   });
 }
+
+// Botões de anúncio de bingo: o servidor valida a cartela e os números sorteados.
+[
+  ["claimHorizontal", "horizontal"],
+  ["claimVertical", "vertical"],
+  ["claimDiagonal", "diagonal"],
+  ["claimFull", "full"]
+].forEach(([id, type]) => {
+  const button = $(id);
+  if (button) button.addEventListener("click", () => socket.emit("claimBingo", type));
+});
 
 // Controles administrativos.
 $("drawButton").addEventListener("click", () => {
