@@ -39,6 +39,42 @@ function normalize(value) {
     .replace(/[^a-z0-9]/g, "");
 }
 
+const LAST_LOGIN_KEY = "cosmicBingoLastLogin";
+
+function saveLastLogin() {
+  if (!selectedCharacter || selectedCharacter.id === "magneto") return;
+  try {
+    localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify({
+      characterName: selectedCharacter.name,
+      avatarIndex: selectedUploadedUrl ? 0 : selectedAvatar,
+      avatarUrl: selectedUploadedUrl || null
+    }));
+  } catch (_) {}
+}
+
+async function restoreLastLogin() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAST_LOGIN_KEY) || "null");
+    if (!saved?.characterName) return;
+    const response = await fetch(`/api/characters/search?q=${encodeURIComponent(saved.characterName)}`);
+    if (!response.ok) return;
+    const characters = await response.json();
+    const character = characters.find(item => normalize(item.name) === normalize(saved.characterName));
+    if (!character || character.id === "magneto") return;
+    selectCharacter(character);
+    if (saved.avatarUrl) {
+      selectedImage = saved.avatarUrl;
+      selectedUploadedUrl = saved.avatarUrl;
+      $("uploadPreviewImage").src = saved.avatarUrl;
+      $("uploadPreview").classList.remove("hidden");
+    } else {
+      const choice = [...avatarHost.querySelectorAll(".avatar-choice")][Number(saved.avatarIndex) === 1 ? 1 : 0];
+      if (choice) choice.click();
+    }
+    showToast("Último personagem recuperado. Você pode trocar antes de entrar.");
+  } catch (_) {}
+}
+
 function updateAdminField() {
   const name = selectedCharacter?.name || $("character").value;
   $("adminField").classList.toggle(
@@ -125,6 +161,7 @@ function selectCharacter(character) {
     return;
   }
   renderDefaultAvatars();
+  saveLastLogin();
 }
 
 function renderDefaultAvatars() {
@@ -154,6 +191,7 @@ function renderDefaultAvatars() {
       $("uploadPreview").classList.add("hidden");
       avatarHost.querySelectorAll(".avatar-choice").forEach(el => el.classList.remove("selected"));
       button.classList.add("selected");
+      saveLastLogin();
     });
     avatarHost.append(button);
   });
@@ -190,6 +228,7 @@ $("avatarFile").addEventListener("change", async () => {
     $("uploadPreviewImage").src = result.url;
     $("uploadPreview").classList.remove("hidden");
     avatarHost.querySelectorAll(".avatar-choice").forEach(item => item.classList.remove("selected"));
+    saveLastLogin();
     showToast("Foto enviada! Ela será usada como seu avatar.");
   } catch (error) {
     showToast(error.message || "Falha ao enviar a foto.");
@@ -555,3 +594,6 @@ const howToWinButton = $("howToWinButton");
 if (howToWinButton) howToWinButton.addEventListener("click", () => $("howToWinModal").classList.toggle("hidden"));
 const closeHowToWin = $("closeHowToWin");
 if (closeHowToWin) closeHowToWin.addEventListener("click", () => $("howToWinModal").classList.add("hidden"));
+
+// Recupera o último personagem usado neste navegador, sem salvar senhas.
+restoreLastLogin();
