@@ -170,3 +170,11 @@ footer span { color: var(--purple); padding: 0 5px; }
 .how-to-win-content h2 { margin-top: 0; color: var(--purple-bright); }
 .how-to-win-content li { margin: 10px 0; line-height: 1.45; }
 .how-to-win-content button { width: 100%; margin-top: 12px; }
+
+/* Anúncio de bingo pelos jogadores */
+.claim-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 16px; }
+.claim-controls .hint { grid-column: 1 / -1; margin: 0 0 3px; }
+.claim-button { min-height: 48px; padding: 12px 10px; border: 1px solid rgba(216,165,255,.38); background: linear-gradient(135deg,#352047,#241332); color: #f3d7ff; font-size: .82rem; font-weight: 900; }
+.claim-button:disabled { opacity: .48; cursor: not-allowed; filter: grayscale(.35); }
+.claim-button.super-bingo { grid-column: 1 / -1; border-color: #f2c879; background: linear-gradient(135deg,#63431c,#382344); color: #ffe6ad; box-shadow: 0 0 18px rgba(242,200,121,.15); }
+@media (max-width: 380px) { .claim-controls { grid-template-columns: 1fr; } .claim-button.super-bingo { grid-column: auto; } }
