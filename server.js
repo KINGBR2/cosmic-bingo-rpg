@@ -420,6 +420,38 @@ io.on("connection", socket => {
     broadcast();
   });
 
+  socket.on("restorePrizes", (items = []) => {
+    if (!socket.data.isAdmin) {
+      return socket.emit("errorMessage", "Acesso administrativo necessário.");
+    }
+    if (!Array.isArray(items) || items.length !== 30) {
+      return socket.emit("errorMessage", "Backup de prêmios inválido.");
+    }
+    const restored = [];
+    for (let id = 1; id <= 30; id++) {
+      const item = items.find(entry => Number(entry.id) === id);
+      if (!item) {
+        return socket.emit("errorMessage", "Backup de prêmios incompleto.");
+      }
+      restored.push({
+        id,
+        name: String(item.name || `Prêmio ${String(id).padStart(2, "0")}`).trim().slice(0, 60),
+        description: String(item.description || "").trim().slice(0, 180)
+      });
+    }
+    state.prizes = restored;
+    state.drawRecords.forEach(record => {
+      const prize = state.prizes.find(item => item.id === record.prizeId);
+      if (prize) {
+        record.prizeName = prize.name;
+        record.prizeDescription = prize.description;
+      }
+    });
+    saveState();
+    socket.emit("prizeBackupRestored");
+    broadcast();
+  });
+
   socket.on("editPrize", (data = {}) => {
     if (!socket.data.isAdmin) {
       return socket.emit(
