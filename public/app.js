@@ -324,6 +324,45 @@ function renderAdminCards(players) {
   });
 }
 
+function defaultAvatarData(index) {
+  const female = Number(index) === 1;
+  const hair = female ? "#3a214a" : "#302044";
+  const shirt = female ? "#c45bcf" : "#8d48c7";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#21152f"/><path d="M20 100c2-25 13-37 30-37s28 12 30 37" fill="${shirt}"/><circle cx="50" cy="40" r="21" fill="#d9a47c"/><path d="M29 39c0-23 12-31 23-31 15 0 23 12 20 31-5-9-11-13-21-13-8 0-15 5-22 13" fill="${hair}"/><circle cx="42" cy="41" r="2" fill="#302044"/><circle cx="58" cy="41" r="2" fill="#302044"/><path d="M44 51q6 5 12 0" fill="none" stroke="#7a3d4d" stroke-width="2" stroke-linecap="round"/></svg>`;
+  return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+}
+
+function renderPlayerRoster(players) {
+  const host = $("playerRoster");
+  if (!host) return;
+  host.innerHTML = "";
+  if (!players?.length) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "Ainda não há participantes.";
+    host.append(empty);
+    return;
+  }
+  [...players].sort((a,b) => Number(b.victories || 0) - Number(a.victories || 0) || a.character.localeCompare(b.character, "pt-BR")).forEach(player => {
+    const item = document.createElement("article");
+    item.className = "roster-player";
+    const avatar = document.createElement("img");
+    avatar.className = "roster-avatar";
+    avatar.src = player.avatarUrl || defaultAvatarData(player.avatarIndex);
+    avatar.alt = `Foto de ${player.character}`;
+    const info = document.createElement("div");
+    info.className = "roster-info";
+    const name = document.createElement("strong");
+    name.textContent = player.character;
+    const score = document.createElement("span");
+    const wins = Number(player.victories || 0);
+    score.textContent = `${wins} ${wins === 1 ? "vitória" : "vitórias"}`;
+    info.append(name, score);
+    item.append(avatar, info);
+    host.append(item);
+  });
+}
+
 function renderWinnerHistory(winners) {
   const host = $("winnerHistory");
   if (!host) return;
@@ -420,6 +459,7 @@ function renderState(state) {
 
   if (isAdmin) { renderPrizes(state.prizes); renderAdminCards(state.adminCards || []); }
   renderWinnerHistory(state.winners || {});
+  renderPlayerRoster(state.players || []);
   updateClaimButtons(state);
 }
 
