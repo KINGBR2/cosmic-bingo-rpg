@@ -563,7 +563,7 @@ const characters = [
     id: "godspeed",
     name: "Godspeed (August Heart)",
     universe: "DC",
-    aliases: ["godspeed", "august heart"]
+    aliases: ["godspeed", "august heart", "godspeed august heart"]
   }
 ];
 
