@@ -116,43 +116,49 @@ async function selectCharacter(character) {
   await searchCharacterImages(character);
 }
 
-// Busca imagens variadas e filtra resultados pouco relevantes do Wikimedia Commons.
+// Busca imagens no Wikimedia Commons com consultas progressivamente mais amplas.
 async function searchCharacterImages(character) {
-  const searchTerms = {
-    "iron-man": ["Iron Man Tony Stark Marvel character", "Iron Man Marvel armor"],
-    "spider-man": ["Spider-Man Peter Parker Marvel character", "Spider-Man Marvel suit"],
-    "captain-america": ["Captain America Steve Rogers Marvel character"],
-    "black-panther": ["Black Panther TChalla Marvel character"],
-    "doctor-strange": ["Doctor Strange Stephen Strange Marvel character"],
-    "wolverine": ["Wolverine Logan Marvel character"],
-    "scarlet-witch": ["Scarlet Witch Wanda Maximoff Marvel character"],
-    "wonder-woman": ["Wonder Woman Diana Prince DC character"],
-    "harley-quinn": ["Harley Quinn DC character"],
-    "joker": ["Joker DC Comics character"],
-    "superman": ["Superman Clark Kent DC character"],
-    "batman": ["Batman Bruce Wayne DC character"]
+  const aliases = {
+    magneto: ["Magneto Marvel", "Erik Lehnsherr"],
+    "iron-man": ["Iron Man Marvel", "Tony Stark"],
+    "spider-man": ["Spider-Man Marvel", "Peter Parker"],
+    "captain-america": ["Captain America Marvel", "Steve Rogers"],
+    thor: ["Thor Marvel", "Thor Odinson"],
+    hulk: ["Hulk Marvel", "Bruce Banner"],
+    "black-panther": ["Black Panther Marvel", "TChalla"],
+    "doctor-strange": ["Doctor Strange Marvel", "Stephen Strange"],
+    wolverine: ["Wolverine Marvel", "Logan Marvel"],
+    deadpool: ["Deadpool Marvel", "Wade Wilson"],
+    "scarlet-witch": ["Scarlet Witch Marvel", "Wanda Maximoff"],
+    thanos: ["Thanos Marvel"],
+    batman: ["Batman DC Comics", "Bruce Wayne"],
+    superman: ["Superman DC Comics", "Clark Kent"],
+    "wonder-woman": ["Wonder Woman DC Comics", "Diana Prince"],
+    flash: ["The Flash DC Comics", "Barry Allen"],
+    joker: ["Joker DC Comics", "The Joker"],
+    "harley-quinn": ["Harley Quinn DC Comics", "Harleen Quinzel"],
+    aquaman: ["Aquaman DC Comics", "Arthur Curry"],
+    darkseid: ["Darkseid DC Comics"]
   };
 
-  const queries = searchTerms[character.id] || [
-    `${character.name} ${character.universe} comic character`,
-    `${character.name} ${character.universe} superhero artwork`
+  const queries = aliases[character.id] || [
+    `${character.name} ${character.universe}`,
+    character.name
   ];
 
-  const rejected = /logo|icon|symbol|emblem|flag|font|字体|wallpaper.*text|meme|thumbnail|sprite sheet|合集/i;
+  const rejected = /logo|icon|symbol|emblem|flag|font|meme|sprite sheet/i;
+  const collected = [];
 
   try {
-    const collected = [];
-
-    // Consultas em sequência para reduzir resultados repetidos e irrelevantes.
     for (const query of queries) {
       const params = new URLSearchParams({
         action: "query",
         format: "json",
         origin: "*",
         generator: "search",
-        gsrsearch: `filetype:bitmap "${query}" -logo -icon -symbol`,
+        gsrsearch: query,
         gsrnamespace: "6",
-        gsrlimit: "25",
+        gsrlimit: "30",
         prop: "imageinfo",
         iiprop: "url|size",
         iiurlwidth: "640"
@@ -164,32 +170,31 @@ async function searchCharacterImages(character) {
       if (!response.ok) continue;
 
       const data = await response.json();
-      const pages = Object.values(data.query?.pages || {});
-
-      pages.forEach(page => {
+      Object.values(data.query?.pages || {}).forEach(page => {
         const info = page.imageinfo?.[0];
-        if (!info?.thumburl || !info.width || !info.height) return;
+        if (!info?.thumburl) return;
         if (rejected.test(page.title)) return;
-
-        const ratio = info.width / info.height;
-        if (ratio < 0.48 || ratio > 2.1) return;
+        if (info.width && info.height && info.width < 250 && info.height < 250) return;
 
         const title = page.title.replace(/^File:/, "");
-        const normalizedTitle = normalize(title);
-        const normalizedName = normalize(character.name);
-        const score =
-          (normalizedTitle.includes(normalizedName) ? 8 : 0) +
-          (normalizedTitle.includes(normalize(character.id.replace(/-/g, " "))) ? 5 : 0) +
-          (info.width >= 900 ? 2 : 0) +
-          (info.height >= 700 ? 1 : 0);
+        const titleNorm = normalize(title);
+        const nameNorm = normalize(character.name);
+        const queryNorm = normalize(query);
+        let score = 0;
+
+        if (titleNorm.includes(nameNorm) || nameNorm.includes(titleNorm)) score += 8;
+        if (titleNorm.includes(queryNorm)) score += 5;
+        if (info.width >= 700 || info.height >= 700) score += 2;
 
         collected.push({
           url: info.thumburl,
           title,
-          score,
-          page: info.descriptionurl || ""
+          score
         });
       });
+
+      // Se já temos opções suficientes, não precisamos ampliar a busca.
+      if (collected.length >= 8) break;
     }
 
     const images = collected
@@ -200,10 +205,9 @@ async function searchCharacterImages(character) {
       .slice(0, 3);
 
     renderImages(images);
-  } catch {
-    clearAvatarPicker(
-      "Não foi possível carregar as imagens. Tente novamente."
-    );
+  } catch (error) {
+    console.error("Erro ao buscar imagens:", error);
+    clearAvatarPicker("Não foi possível carregar as imagens. Tente novamente.");
   }
 }
 
