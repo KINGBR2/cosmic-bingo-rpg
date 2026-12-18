@@ -56,6 +56,7 @@ function loadState() {
         ? d.prizes : defaultPrizes,
       drawn: Array.isArray(d.drawn) ? d.drawn : [],
       drawRecords: Array.isArray(d.drawRecords) ? d.drawRecords : [],
+      prizesAwarded: Array.isArray(d.prizesAwarded) ? d.prizesAwarded : [],
       players: d.players && typeof d.players === "object" ? d.players : {},
       eventStatus: ["waiting", "active", "paused", "finished"].includes(d.eventStatus)
         ? d.eventStatus : "waiting",
@@ -67,6 +68,7 @@ function loadState() {
       prizes: defaultPrizes,
       drawn: [],
       drawRecords: [],
+      prizesAwarded: [],
       players: {},
       eventStatus: "waiting",
       winners: { horizontal: null, vertical: null, diagonal: null, full: null },
@@ -110,6 +112,7 @@ function saveState() {
     prizes: state.prizes,
     drawn: state.drawn,
     drawRecords: state.drawRecords,
+    prizesAwarded: state.prizesAwarded,
     players: state.players,
     eventStatus: state.eventStatus,
     winners: state.winners,
@@ -365,32 +368,10 @@ io.on("connection", socket => {
 
     state.drawn.push(number);
 
-    const used = new Set(
-      state.drawRecords.map(r => r.prizeId)
-    );
-
-    const available = state.prizes.filter(
-      p => !used.has(p.id)
-    );
-
-    let prize = null;
-
-    if (available.length) {
-      prize = available[
-        Math.floor(Math.random() * available.length)
-      ];
-
-      state.drawRecords.push({
-        number,
-        prizeId: prize.id,
-        prizeName: prize.name,
-        prizeDescription: prize.description
-      });
-    }
-
+    // Números sorteados não distribuem prêmios.
     saveState();
 
-    io.emit("numberDrawn", { number, prize });
+    io.emit("numberDrawn", { number, prize: null });
     broadcast();
   });
 
@@ -415,9 +396,27 @@ io.on("connection", socket => {
 
     state.winners[type] = player.character;
     state.victories[player.characterId] = Number(state.victories[player.characterId] || 0) + 1;
-    if (type === "full") state.eventStatus = "finished";
+
+    let prize = null;
+    if (type === "full") {
+      state.eventStatus = "finished";
+      const nextPrize = [...state.prizes].sort((a, b) => Number(a.id) - Number(b.id))
+        .find(item => !state.prizesAwarded.includes(item.id));
+      if (nextPrize) {
+        prize = nextPrize;
+        state.prizesAwarded.push(nextPrize.id);
+        state.drawRecords.push({
+          number: state.drawn[state.drawn.length - 1] || null,
+          prizeId: nextPrize.id,
+          prizeName: nextPrize.name,
+          prizeDescription: nextPrize.description,
+          winner: player.character
+        });
+      }
+    }
+
     saveState();
-    io.emit("winAnnouncement", { character: player.character, type });
+    io.emit("winAnnouncement", { character: player.character, type, prize });
     broadcast();
   });
 
@@ -470,7 +469,6 @@ io.on("connection", socket => {
       state.eventStatus = "finished";
     } else if (action === "reset") {
       state.drawn = [];
-      state.drawRecords = [];
       state.winners = { horizontal: null, vertical: null, diagonal: null, full: null };
       state.eventStatus = "waiting";
     }
