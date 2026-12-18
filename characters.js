@@ -1161,7 +1161,7 @@ const characters = [
   },
   {
     id: "firestorm",
-    name: " Nuclear",
+    name: "Nuclear",
     universe: "DC",
     aliases: [" Nuclear","firestorm","nuclear man","ronnie raymond"]
   },
@@ -1351,12 +1351,6 @@ const characters = [
     universe: "DC",
     aliases: ["Desaad","desaad"]
   },
-  {
-    id: "general-zod",
-    name: "General Zod",
-    universe: "DC",
-    aliases: ["General Zod","general zod","zod"]
-  }
 ];
 
 function normalizeCharacterName(name) {
