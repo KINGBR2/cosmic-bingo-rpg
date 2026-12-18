@@ -109,141 +109,52 @@ function renderSuggestions(characters) {
   });
 }
 
-// Escolhe um personagem oficial.
-async function selectCharacter(character) {
+// Escolhe um personagem oficial e apresenta dois avatares padrão.
+function selectCharacter(character) {
   selectedCharacter = character;
   $("character").value = character.name;
   suggestions.innerHTML = "";
   updateAdminField();
-
-  clearAvatarPicker("Buscando imagens do personagem...");
-
-  await searchCharacterImages(character);
-}
-
-// Busca arte dos personagens (quadrinhos, animações e material promocional), evitando cosplay.
-async function searchCharacterImages(character) {
-  const names = {
-    magneto: ["Magneto comic book art", "Magneto Marvel comic cover", "Magneto X-Men animation"],
-    "iron-man": ["Iron Man comic book art", "Iron Man Marvel comic cover", "Iron Man animation"],
-    "spider-man": ["Spider-Man comic book art", "Spider-Man Marvel comic cover", "Spider-Man animation"],
-    "captain-america": ["Captain America comic book art", "Captain America Marvel comic cover", "Captain America animation"],
-    thor: ["Thor Marvel comic book art", "Thor comic cover", "Thor animation"],
-    hulk: ["Hulk Marvel comic book art", "Hulk comic cover", "Hulk animation"],
-    "black-panther": ["Black Panther Marvel comic book art", "Black Panther comic cover", "Black Panther animation"],
-    "doctor-strange": ["Doctor Strange Marvel comic book art", "Doctor Strange comic cover", "Doctor Strange animation"],
-    wolverine: ["Wolverine Marvel comic book art", "Wolverine comic cover", "Wolverine animation"],
-    deadpool: ["Deadpool Marvel comic book art", "Deadpool comic cover", "Deadpool illustration"],
-    "scarlet-witch": ["Scarlet Witch Marvel comic book art", "Scarlet Witch comic cover", "Wanda Maximoff animation"],
-    thanos: ["Thanos Marvel comic book art", "Thanos comic cover", "Thanos animation"],
-    batman: ["Batman DC comic book art", "Batman comic cover", "Batman animation"],
-    superman: ["Superman DC comic book art", "Superman comic cover", "Superman animation"],
-    "wonder-woman": ["Wonder Woman DC comic book art", "Wonder Woman comic cover", "Wonder Woman animation"],
-    flash: ["Flash DC comic book art", "Flash comic cover", "Flash animation"],
-    joker: ["Joker DC comic book art", "Joker comic cover", "Joker animation"],
-    "harley-quinn": ["Harley Quinn DC comic book art", "Harley Quinn comic cover", "Harley Quinn animation"],
-    aquaman: ["Aquaman DC comic book art", "Aquaman comic cover", "Aquaman animation"],
-    darkseid: ["Darkseid DC comic book art", "Darkseid comic cover", "Darkseid animation"]
-  };
-
-  const queries = names[character.id] || [
-    `${character.name} ${character.universe} comic book art`,
-    `${character.name} ${character.universe} comic cover`
-  ];
-  const rejected = /cosplay|cosplayer|costume|convention|comic.?con|fan.?made|dressed.?as|真人|コスプレ|logo|icon|symbol|emblem|flag|meme/i;
-  const collected = [];
-
-  try {
-    for (const query of queries) {
-      const params = new URLSearchParams({
-        action: "query",
-        format: "json",
-        origin: "*",
-        generator: "search",
-        gsrsearch: `${query} -cosplay -cosplayer -costume -convention -comiccon`,
-        gsrnamespace: "6",
-        gsrlimit: "40",
-        prop: "imageinfo",
-        iiprop: "url|size",
-        iiurlwidth: "700"
-      });
-
-      const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`);
-      if (!response.ok) continue;
-      const data = await response.json();
-
-      Object.values(data.query?.pages || {}).forEach(page => {
-        const info = page.imageinfo?.[0];
-        if (!info?.thumburl || rejected.test(page.title)) return;
-        if (info.width && info.height && info.width < 300 && info.height < 300) return;
-
-        const title = page.title.replace(/^File:/, "");
-        const titleNorm = normalize(title);
-        const queryWords = query.split(" ").filter(word => word.length > 3);
-        const matches = queryWords.filter(word => titleNorm.includes(normalize(word))).length;
-
-        collected.push({
-          url: info.thumburl,
-          title,
-          score: matches * 3 + (info.width >= 900 ? 2 : 0)
-        });
-      });
-    }
-
-    const images = collected
-      .sort((a, b) => b.score - a.score)
-      .filter((image, index, list) => list.findIndex(item => item.url === image.url) === index)
-      .slice(0, 3);
-
-    renderImages(images);
-  } catch (error) {
-    console.error("Erro ao buscar arte do personagem:", error);
-    clearAvatarPicker("Não foi possível carregar as imagens. Tente novamente.");
-  }
-}
-
-function renderImages(images) {
-  avatarHost.innerHTML = "";
-  selectedImage = null;
-
-  if (!images.length) {
-    clearAvatarPicker(
-      "Não encontramos imagens para este personagem. Tente novamente mais tarde."
-    );
+  clearAvatarPicker("");
+  if (character.id === "magneto") {
+    const info = document.createElement("p");
+    info.className = "hint";
+    info.textContent = "Magneto entra como administrador e não precisa de cartela nem avatar.";
+    avatarHost.append(info);
+    selectedImage = "data:image/svg+xml;charset=UTF-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="20" fill="#302044"/><circle cx="50" cy="38" r="20" fill="#d8a5ff"/><path d="M15 100c2-26 16-38 35-38s33 12 35 38" fill="#a855f7"/></svg>');
     return;
   }
+  renderDefaultAvatars();
+}
 
-  images.forEach((image, index) => {
+function renderDefaultAvatars() {
+  avatarHost.innerHTML = "";
+  selectedImage = null;
+  const options = [
+    { label: "Avatar masculino", index: 0, head: "#d9a47c", hair: "#302044", shirt: "#8d48c7" },
+    { label: "Avatar feminino", index: 1, head: "#d9a47c", hair: "#302044", shirt: "#c45bcf" }
+  ];
+  options.forEach(option => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#21152f"/><path d="M20 100c2-25 13-37 30-37s28 12 30 37" fill="${option.shirt}"/><circle cx="50" cy="40" r="21" fill="${option.head}"/><path d="M29 39c0-23 12-31 23-31 15 0 23 12 20 31-5-9-11-13-21-13-8 0-15 5-22 13" fill="${option.hair}"/><circle cx="42" cy="41" r="2" fill="#302044"/><circle cx="58" cy="41" r="2" fill="#302044"/><path d="M44 51q6 5 12 0" fill="none" stroke="#7a3d4d" stroke-width="2" stroke-linecap="round"/></svg>`;
+    const url = "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
     const button = document.createElement("button");
     button.type = "button";
     button.className = "avatar-choice";
-
     const img = document.createElement("img");
-    img.src = image.url;
-    img.alt = image.title;
-    img.loading = "lazy";
-
+    img.src = url; img.alt = option.label;
     const label = document.createElement("span");
-    label.textContent = `Imagem ${index + 1}`;
-
-    button.append(img, label);
-
+    label.textContent = option.label;
+    button.append(img,label);
     button.addEventListener("click", () => {
-      selectedAvatar = index;
-      selectedImage = image.url;
+      selectedAvatar = option.index;
+      selectedImage = url;
       selectedUploadedUrl = null;
-      $("avatarIndex").value = String(index);
+      $("avatarIndex").value = String(option.index);
       $("avatarFile").value = "";
       $("uploadPreview").classList.add("hidden");
-      $("uploadPreviewImage").removeAttribute("src");
-
-      avatarHost.querySelectorAll(".avatar-choice").forEach(item => {
-        item.classList.remove("selected");
-      });
-
+      avatarHost.querySelectorAll(".avatar-choice").forEach(el => el.classList.remove("selected"));
       button.classList.add("selected");
     });
-
     avatarHost.append(button);
   });
 }
@@ -322,8 +233,8 @@ $("joinForm").addEventListener("submit", event => {
     return;
   }
 
-  if (!selectedImage) {
-    showToast("Escolha uma das imagens antes de entrar.");
+  if (selectedCharacter.id !== "magneto" && !selectedImage) {
+    showToast("Escolha um dos dois avatares ou envie sua foto.");
     return;
   }
 
@@ -345,12 +256,12 @@ socket.on("joined", data => {
   $("game").classList.remove("hidden");
 
   $("playerName").textContent = data.character;
-  $("profileAvatar").src = data.avatarUrl || selectedImage;
+  $("profileAvatar").src = data.avatarUrl || selectedImage || "";\n  $("cardPanel").classList.toggle("hidden", isAdmin);\n  $("adminCardsPanel").classList.toggle("hidden", !isAdmin);\n  $("howToWinButton").classList.remove("hidden");
 
   $("adminBadge").classList.toggle("hidden", !isAdmin);
   $("adminPanel").classList.toggle("hidden", !isAdmin);
 
-  renderCard();
+  if (!isAdmin && myCard) renderCard();\n  else $("card").innerHTML = "";
 
   showToast(
     isAdmin
@@ -377,7 +288,49 @@ socket.on("numberDrawn", data => {
   showToast(`Número sorteado: ${data.number}`);
 });
 
+socket.on("winAnnouncement", data => {
+  const labels = { horizontal: "na HORIZONTAL", vertical: "na VERTICAL", diagonal: "na DIAGONAL", full: "completou a CARTELA INTEIRA" };
+  showToast(`🏆 ${data.character.toUpperCase()} ${labels[data.type]}! PARABÉNS!`);
+  const banner = $("winnerBanner");
+  banner.textContent = `🏆 ${data.character.toUpperCase()} ${labels[data.type]}! PARABÉNS!`;
+  banner.classList.remove("hidden");
+});
 socket.on("errorMessage", showToast);
+
+function renderAdminCards(players) {
+  const host = $("adminCards");
+  if (!host) return;
+  host.innerHTML = "";
+  if (!players.length) { host.textContent = "Ainda não há jogadores."; return; }
+  players.forEach(player => {
+    const section = document.createElement("section");
+    section.className = "admin-card-entry";
+    const title = document.createElement("h4");
+    title.textContent = player.character;
+    const grid = document.createElement("div");
+    grid.className = "bingo-head";
+    ["B","I","N","G","O"].forEach(letter => { const el=document.createElement("span"); el.textContent=letter; grid.append(el); });
+    const card = document.createElement("div");
+    card.className = "bingo-card";
+    player.card.flat().forEach(value => {
+      const cell=document.createElement("div");
+      cell.className="cell"+(value==="LIVRE" || (latestState?.drawn || []).includes(value) ? " marked":"");
+      cell.textContent=value; card.append(cell);
+    });
+    section.append(title,grid,card); host.append(section);
+  });
+}
+
+function renderWinnerHistory(winners) {
+  const host = $("winnerHistory");
+  if (!host) return;
+  host.innerHTML = "";
+  [["horizontal","Horizontal"],["vertical","Vertical"],["diagonal","Diagonal"],["full","Cartela completa"]].forEach(([key,label]) => {
+    const row=document.createElement("p");
+    row.textContent = winners[key] ? `${label}: ${winners[key]}` : `${label}: aguardando vencedor`;
+    host.append(row);
+  });
+}
 
 // Cartela.
 function renderCard() {
@@ -462,7 +415,7 @@ function renderState(state) {
     $("prizeHistory").append(row);
   });
 
-  if (isAdmin) renderPrizes(state.prizes);
+  if (isAdmin) { renderPrizes(state.prizes); renderAdminCards(state.adminCards || []); }\n  renderWinnerHistory(state.winners || {});
 }
 
 // Editor dos brindes.
@@ -526,6 +479,11 @@ $("finishButton").addEventListener("click", () => {
 
 $("resetButton").addEventListener("click", () => {
   if (confirm("Apagar os números e brindes sorteados e voltar ao início?")) {
-    socket.emit("eventControl", "reset");
+    $("winnerBanner").classList.add("hidden");\n    socket.emit("eventControl", "reset");
   }
 });
+
+const howToWinButton = $("howToWinButton");
+if (howToWinButton) howToWinButton.addEventListener("click", () => $("howToWinModal").classList.toggle("hidden"));
+const closeHowToWin = $("closeHowToWin");
+if (closeHowToWin) closeHowToWin.addEventListener("click", () => $("howToWinModal").classList.add("hidden"));
