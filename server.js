@@ -59,7 +59,8 @@ function loadState() {
       players: d.players && typeof d.players === "object" ? d.players : {},
       eventStatus: ["waiting", "active", "paused", "finished"].includes(d.eventStatus)
         ? d.eventStatus : "waiting",
-      winners: d.winners && typeof d.winners === "object" ? d.winners : { horizontal: null, vertical: null, diagonal: null, full: null }
+      winners: d.winners && typeof d.winners === "object" ? d.winners : { horizontal: null, vertical: null, diagonal: null, full: null },
+      victories: d.victories && typeof d.victories === "object" ? d.victories : {}
     };
   } catch {
     return {
@@ -68,7 +69,8 @@ function loadState() {
       drawRecords: [],
       players: {},
       eventStatus: "waiting",
-      winners: { horizontal: null, vertical: null, diagonal: null, full: null }
+      winners: { horizontal: null, vertical: null, diagonal: null, full: null },
+      victories: {}
     };
   }
 }
@@ -110,7 +112,8 @@ function saveState() {
     drawRecords: state.drawRecords,
     players: state.players,
     eventStatus: state.eventStatus,
-    winners: state.winners
+    winners: state.winners,
+    victories: state.victories
   }, null, 2));
 }
 
@@ -216,7 +219,8 @@ function publicState(forAdmin = false) {
       character: p.character,
       characterId: p.characterId || null,
       avatarIndex: p.avatarIndex,
-      avatarUrl: p.avatarUrl || null
+      avatarUrl: p.avatarUrl || null,
+      victories: Number(state.victories[p.characterId] || 0)
     }))
   };
   if (forAdmin) {
@@ -410,6 +414,7 @@ io.on("connection", socket => {
     }
 
     state.winners[type] = player.character;
+    state.victories[player.characterId] = Number(state.victories[player.characterId] || 0) + 1;
     if (type === "full") state.eventStatus = "finished";
     saveState();
     io.emit("winAnnouncement", { character: player.character, type });
