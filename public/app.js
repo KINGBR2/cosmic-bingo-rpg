@@ -58,32 +58,67 @@ function restorePrizeBackup() {
 }
 
 function saveLastLogin() {
-  if (!selectedCharacter || selectedCharacter.id === "magneto") return;
+  if (!selectedCharacter || selectedCharacter.id === "magneto") return false;
+  const saved = {
+    characterId: selectedCharacter.id,
+    characterName: selectedCharacter.name,
+    universe: selectedCharacter.universe || "",
+    avatarIndex: selectedUploadedUrl ? 0 : selectedAvatar,
+    avatarUrl: selectedUploadedUrl || null,
+    savedAt: Date.now()
+  };
+  let savedSomewhere = false;
   try {
-    localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify({
-      characterId: selectedCharacter.id,
-      characterName: selectedCharacter.name,
-      avatarIndex: selectedUploadedUrl ? 0 : selectedAvatar,
-      avatarUrl: selectedUploadedUrl || null,
-      savedAt: Date.now()
-    }));
-  } catch (_) {}
+    localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify(saved));
+    savedSomewhere = true;
+  } catch (error) {
+    console.warn("Não foi possível gravar no armazenamento local:", error);
+  }
+  try {
+    sessionStorage.setItem(LAST_LOGIN_KEY, JSON.stringify(saved));
+    savedSomewhere = true;
+  } catch (error) {
+    console.warn("Não foi possível gravar na sessão:", error);
+  }
+  return savedSomewhere;
 }
 
 async function restoreLastLogin() {
+  let saved = null;
   try {
-    const saved = JSON.parse(localStorage.getItem(LAST_LOGIN_KEY) || "null");
-    if (!saved?.characterName) return;
-    // Usa o catálogo completo para não perder personagens que não estejam
-    // entre os 10 primeiros resultados da busca rápida.
-    const response = await fetch("/api/characters", { cache: "no-store" });
-    if (!response.ok) return;
-    const characters = await response.json();
-    const character = characters.find(item =>
-      (saved.characterId && item.id === saved.characterId) ||
-      normalize(item.name) === normalize(saved.characterName)
-    );
-    if (!character || character.id === "magneto") return;
+    saved = JSON.parse(localStorage.getItem(LAST_LOGIN_KEY) || "null");
+  } catch (_) {}
+  if (!saved) {
+    try {
+      saved = JSON.parse(sessionStorage.getItem(LAST_LOGIN_KEY) || "null");
+    } catch (_) {}
+  }
+  if (!saved?.characterName) return;
+
+  try {
+    // Primeiro tenta validar no catálogo completo; se a API estiver indisponível,
+    // ainda recupera o personagem pelo registro local salvo neste navegador.
+    let character = null;
+    try {
+      const response = await fetch("/api/characters", { cache: "no-store" });
+      if (response.ok) {
+        const characters = await response.json();
+        character = characters.find(item =>
+          (saved.characterId && item.id === saved.characterId) ||
+          normalize(item.name) === normalize(saved.characterName)
+        ) || null;
+      }
+    } catch (_) {}
+
+    if (!character) {
+      character = {
+        id: saved.characterId || normalize(saved.characterName),
+        name: saved.characterName,
+        universe: saved.universe || ""
+      };
+    }
+    if (character.id === "magneto") return;
+
     selectCharacter(character);
     if (saved.avatarUrl) {
       selectedImage = saved.avatarUrl;
@@ -91,11 +126,15 @@ async function restoreLastLogin() {
       $("uploadPreviewImage").src = saved.avatarUrl;
       $("uploadPreview").classList.remove("hidden");
     } else {
-      const choice = [...avatarHost.querySelectorAll(".avatar-choice")][Number(saved.avatarIndex) === 1 ? 1 : 0];
+      const choice = [...avatarHost.querySelectorAll(".avatar-choice")]
+        .find(el => el.querySelector("span")?.textContent ===
+          (Number(saved.avatarIndex) === 1 ? "Avatar feminino" : "Avatar masculino"));
       if (choice) choice.click();
     }
-    showToast("Último personagem recuperado. Você pode trocar antes de entrar.");
-  } catch (_) {}
+    showToast("Personagem recuperado! Você pode trocar antes de entrar.");
+  } catch (error) {
+    console.error("Falha ao recuperar personagem:", error);
+  }
 }
 
 function updateAdminField() {
