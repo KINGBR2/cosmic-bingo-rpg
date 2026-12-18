@@ -1,81 +1,441 @@
-const socket=io();
-const $=id=>document.getElementById(id);
-let joined=false,isAdmin=false,myCard=null,latestState=null,selectedAvatar=0;
-const palettes=[["#7c3aed","#ec4899"],["#0891b2","#7c3aed"],["#be123c","#f59e0b"]];
-function avatarSvg(name,index){
-  const safe=(name||"COSMIC").trim().slice(0,2).toUpperCase()||"C";
-  const [a,b]=palettes[index];
-  const shapes=[
-    `<path d="M100 18 116 49 151 54 126 79 132 114 100 97 68 114 74 79 49 54 84 49Z" fill="${b}" opacity=".9"/><circle cx="100" cy="78" r="25" fill="#160d24" stroke="#fff" stroke-width="3"/><path d="M55 160Q58 112 100 112Q142 112 145 160" fill="${a}" stroke="#fff" stroke-width="3"/>`,
-    `<path d="M45 60 100 25 155 60 145 135 100 170 55 135Z" fill="${a}" stroke="${b}" stroke-width="7"/><path d="M70 85h60l-9 25H79Z" fill="#fff"/><circle cx="85" cy="96" r="5" fill="#160d24"/><circle cx="115" cy="96" r="5" fill="#160d24"/>`,
-    `<path d="M100 20 145 55 132 130 100 165 68 130 55 55Z" fill="${b}" stroke="#fff" stroke-width="3"/><path d="M65 80Q100 40 135 80L125 115H75Z" fill="${a}"/><path d="M80 130h40l-20 25Z" fill="#fff"/>`
-  ];
-  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="g"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="200" height="200" rx="35" fill="#10091e"/><circle cx="100" cy="95" r="83" fill="url(#g)" opacity=".2"/>${shapes[index]}<text x="100" y="190" font-family="Arial" font-size="17" font-weight="bold" text-anchor="middle" fill="#fff">${safe.replace(/[&<>"]/g,"")}</text></svg>`)}`;
+
+const socket = io();
+const $ = id => document.getElementById(id);
+
+let joined = false;
+let isAdmin = false;
+let myCard = null;
+let latestState = null;
+let selectedAvatar = 0;
+let selectedCharacter = null;
+let selectedImage = null;
+let searchTimer = null;
+let searchController = null;
+
+const avatarHost = $("avatarPicker");
+
+// Cria a área de sugestões sem precisar alterar o HTML.
+const suggestions = document.createElement("div");
+suggestions.id = "characterSuggestions";
+suggestions.className = "character-suggestions";
+avatarHost.before(suggestions);
+
+function showToast(message) {
+  $("toast").textContent = message;
+  $("toast").classList.add("show");
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(
+    () => $("toast").classList.remove("show"),
+    3000
+  );
 }
-function renderAvatarPicker(){
-  const host=$("avatarPicker");host.innerHTML="";
-  for(let i=0;i<3;i++){
-    const button=document.createElement("button");button.type="button";button.className="avatar-choice"+(selectedAvatar===i?" selected":"");
-    const img=document.createElement("img");img.src=avatarSvg($("character").value,i);img.alt=`Opção de avatar ${i+1}`;
-    const label=document.createElement("span");label.textContent=["Cosmic","Tech","Shadow"][i];
-    button.append(img,label);button.addEventListener("click",()=>{selectedAvatar=i;$("avatarIndex").value=i;renderAvatarPicker();});
-    host.append(button);
+
+function normalize(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function updateAdminField() {
+  const name = selectedCharacter?.name || $("character").value;
+  $("adminField").classList.toggle(
+    "hidden",
+    normalize(name) !== "magneto"
+  );
+}
+
+function clearAvatarPicker(message) {
+  avatarHost.innerHTML = "";
+  selectedImage = null;
+  selectedAvatar = 0;
+  $("avatarIndex").value = "0";
+
+  const info = document.createElement("p");
+  info.className = "hint";
+  info.textContent = message;
+  avatarHost.append(info);
+}
+
+// Busca personagens no catálogo do servidor.
+async function searchCharacters(query) {
+  if (searchController) searchController.abort();
+
+  searchController = new AbortController();
+
+  try {
+    const response = await fetch(
+      `/api/characters/search?q=${encodeURIComponent(query)}`,
+      { signal: searchController.signal }
+    );
+
+    if (!response.ok) throw new Error("Falha na busca");
+
+    const characters = await response.json();
+    renderSuggestions(characters);
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      suggestions.textContent = "Não foi possível buscar personagens.";
+    }
   }
 }
-$("character").addEventListener("input",()=>{
-  $("adminField").classList.toggle("hidden",$("character").value.trim().toLowerCase()!=="magneto");
-  renderAvatarPicker();
-});
-renderAvatarPicker();
-$("joinForm").addEventListener("submit",e=>{e.preventDefault();socket.emit("join",{character:$("character").value,adminPassword:$("adminPassword").value,avatarIndex:selectedAvatar});});
-socket.on("joined",data=>{
-  joined=true;isAdmin=data.isAdmin;myCard=data.card;
-  $("entry").classList.add("hidden");$("game").classList.remove("hidden");
-  $("playerName").textContent=data.character;$("profileAvatar").src=avatarSvg(data.character,data.avatarIndex);
-  $("adminBadge").classList.toggle("hidden",!isAdmin);$("adminPanel").classList.toggle("hidden",!isAdmin);
-  renderCard();showToast(isAdmin?"Acesso administrativo liberado!":"Cartela recuperada/criada. Boa sorte!");
-  if(latestState)renderState(latestState);
-});
-socket.on("state",s=>{latestState=s;if(joined)renderState(s);});
-socket.on("numberDrawn",data=>{
-  $("lastNumber").textContent=data.number;
-  $("lastPrize").textContent=data.prize?`🎁 ${data.prize.name} — ${data.prize.description||"Prêmio do evento"}`:"Todos os 30 brindes já foram atribuídos.";
-  showToast(`Número sorteado: ${data.number}`);
-});
-socket.on("errorMessage",showToast);
-function renderCard(){
-  $("card").innerHTML="";
-  myCard.flat().forEach(v=>{const c=document.createElement("div");c.className="cell"+(v==="LIVRE"?" free marked":"");c.textContent=v;$("card").append(c);});
-}
-function renderState(s){
-  $("drawCount").textContent=`${s.drawn.length} / 75`;
-  const statuses={waiting:"Aguardando início",active:"Evento em andamento",paused:"Evento pausado",finished:"Evento finalizado"};
-  $("eventStatus").textContent=statuses[s.eventStatus]||"—";
-  $("eventStatus").className="event-status "+s.eventStatus;
-  $("drawnNumbers").innerHTML="";
-  s.drawn.forEach(n=>{const tag=document.createElement("span");tag.textContent=n;$("drawnNumbers").append(tag);});
-  if(s.drawn.length)$("lastNumber").textContent=s.drawn[s.drawn.length-1];
-  if(myCard)[...$("card").children].forEach((cell,i)=>{const v=myCard.flat()[i];cell.classList.toggle("marked",v==="LIVRE"||s.drawn.includes(v));});
-  $("prizeHistory").innerHTML="";
-  if(!s.drawRecords.length){$("prizeHistory").innerHTML='<p class="hint">Nenhum brinde sorteado ainda.</p>';}
-  s.drawRecords.forEach(r=>{const row=document.createElement("div");row.className="history-row";const n=document.createElement("b");n.textContent=`Nº ${r.number}`;const t=document.createElement("span");t.textContent=r.prizeName;const d=document.createElement("small");d.textContent=r.prizeDescription||"";row.append(n,t,d);$("prizeHistory").append(row);});
-  if(isAdmin)renderPrizes(s.prizes);
-}
-function renderPrizes(prizes){
-  const host=$("prizeEditor");host.innerHTML="";
-  prizes.forEach(p=>{
-    const row=document.createElement("div");row.className="prize-row";
-    const title=document.createElement("b");title.textContent=`BRINDE ${String(p.id).padStart(2,"0")}`;
-    const name=document.createElement("input");name.value=p.name;name.maxLength=60;name.placeholder="Nome do prêmio";
-    const desc=document.createElement("input");desc.value=p.description;desc.maxLength=180;desc.placeholder="Descrição do prêmio";
-    const save=document.createElement("button");save.className="secondary";save.textContent="Salvar brinde";
-    save.addEventListener("click",()=>socket.emit("editPrize",{id:p.id,name:name.value,description:desc.value}));
-    row.append(title,name,desc,save);host.append(row);
+
+function renderSuggestions(characters) {
+  suggestions.innerHTML = "";
+
+  if (!characters.length) {
+    suggestions.textContent = "Nenhum personagem encontrado no catálogo.";
+    return;
+  }
+
+  characters.forEach(character => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "character-suggestion";
+    button.textContent =
+      `${character.name} — ${character.universe}`;
+
+    button.addEventListener("click", () => {
+      selectCharacter(character);
+    });
+
+    suggestions.append(button);
   });
 }
-$("drawButton").addEventListener("click",()=>socket.emit("draw"));
-$("startButton").addEventListener("click",()=>socket.emit("eventControl","start"));
-$("pauseButton").addEventListener("click",()=>socket.emit("eventControl","pause"));
-$("finishButton").addEventListener("click",()=>{if(confirm("Finalizar o evento?"))socket.emit("eventControl","finish");});
-$("resetButton").addEventListener("click",()=>{if(confirm("Apagar os números e brindes sorteados e voltar ao início?"))socket.emit("eventControl","reset");});
-function showToast(msg){$("toast").textContent=msg;$("toast").classList.add("show");clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>$("toast").classList.remove("show"),2800);}
+
+// Escolhe um personagem oficial.
+async function selectCharacter(character) {
+  selectedCharacter = character;
+  $("character").value = character.name;
+  suggestions.innerHTML = "";
+  updateAdminField();
+
+  clearAvatarPicker("Buscando imagens do personagem...");
+
+  await searchCharacterImages(character);
+}
+
+// Busca imagens no Wikimedia Commons.
+async function searchCharacterImages(character) {
+  const query = `${character.name} ${character.universe} character`;
+
+  const params = new URLSearchParams({
+    action: "query",
+    format: "json",
+    origin: "*",
+    generator: "search",
+    gsrsearch: query,
+    gsrnamespace: "6",
+    gsrlimit: "15",
+    prop: "imageinfo",
+    iiprop: "url",
+    iiurlwidth: "500"
+  });
+
+  try {
+    const response = await fetch(
+      `https://commons.wikimedia.org/w/api.php?${params}`
+    );
+
+    if (!response.ok) throw new Error("Falha nas imagens");
+
+    const data = await response.json();
+    const pages = Object.values(data.query?.pages || {});
+
+    const images = pages
+      .filter(page => page.imageinfo?.[0]?.thumburl)
+      .map(page => ({
+        url: page.imageinfo[0].thumburl,
+        title: page.title.replace(/^File:/, "")
+      }))
+      .filter((image, index, list) =>
+        list.findIndex(item => item.url === image.url) === index
+      )
+      .slice(0, 3);
+
+    renderImages(images);
+  } catch {
+    clearAvatarPicker(
+      "Não foi possível carregar as imagens. Tente novamente."
+    );
+  }
+}
+
+function renderImages(images) {
+  avatarHost.innerHTML = "";
+  selectedImage = null;
+
+  if (!images.length) {
+    clearAvatarPicker(
+      "Não encontramos imagens para este personagem. Tente novamente mais tarde."
+    );
+    return;
+  }
+
+  images.forEach((image, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "avatar-choice";
+
+    const img = document.createElement("img");
+    img.src = image.url;
+    img.alt = image.title;
+    img.loading = "lazy";
+
+    const label = document.createElement("span");
+    label.textContent = `Imagem ${index + 1}`;
+
+    button.append(img, label);
+
+    button.addEventListener("click", () => {
+      selectedAvatar = index;
+      selectedImage = image.url;
+      $("avatarIndex").value = String(index);
+
+      avatarHost.querySelectorAll(".avatar-choice").forEach(item => {
+        item.classList.remove("selected");
+      });
+
+      button.classList.add("selected");
+    });
+
+    avatarHost.append(button);
+  });
+}
+
+// Digitação e busca de sugestões.
+$("character").addEventListener("input", () => {
+  selectedCharacter = null;
+  selectedImage = null;
+  suggestions.innerHTML = "";
+
+  clearAvatarPicker("Escolha um personagem para ver as imagens.");
+
+  updateAdminField();
+
+  const query = $("character").value.trim();
+
+  if (query.length < 2) return;
+
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    searchCharacters(query);
+  }, 300);
+});
+
+// Entrada no jogo.
+$("joinForm").addEventListener("submit", event => {
+  event.preventDefault();
+
+  if (!selectedCharacter) {
+    showToast("Escolha um personagem da lista Marvel ou DC.");
+    return;
+  }
+
+  if (!selectedImage) {
+    showToast("Escolha uma das imagens antes de entrar.");
+    return;
+  }
+
+  socket.emit("join", {
+    character: selectedCharacter.name,
+    adminPassword: $("adminPassword").value,
+    avatarIndex: selectedAvatar
+  });
+});
+
+// Jogador entrou.
+socket.on("joined", data => {
+  joined = true;
+  isAdmin = data.isAdmin;
+  myCard = data.card;
+
+  $("entry").classList.add("hidden");
+  $("game").classList.remove("hidden");
+
+  $("playerName").textContent = data.character;
+  $("profileAvatar").src = selectedImage;
+
+  $("adminBadge").classList.toggle("hidden", !isAdmin);
+  $("adminPanel").classList.toggle("hidden", !isAdmin);
+
+  renderCard();
+
+  showToast(
+    isAdmin
+      ? "Acesso administrativo liberado!"
+      : "Cartela recuperada/criada. Boa sorte!"
+  );
+
+  if (latestState) renderState(latestState);
+});
+
+// Estado do jogo.
+socket.on("state", state => {
+  latestState = state;
+  if (joined) renderState(state);
+});
+
+socket.on("numberDrawn", data => {
+  $("lastNumber").textContent = data.number;
+
+  $("lastPrize").textContent = data.prize
+    ? `🎁 ${data.prize.name} — ${data.prize.description || "Prêmio do evento"}`
+    : "Todos os 30 brindes já foram atribuídos.";
+
+  showToast(`Número sorteado: ${data.number}`);
+});
+
+socket.on("errorMessage", showToast);
+
+// Cartela.
+function renderCard() {
+  $("card").innerHTML = "";
+
+  myCard.flat().forEach(value => {
+    const cell = document.createElement("div");
+
+    cell.className =
+      "cell" + (value === "LIVRE" ? " free marked" : "");
+
+    cell.textContent = value;
+    $("card").append(cell);
+  });
+}
+
+// Atualização visual do evento.
+function renderState(state) {
+  $("drawCount").textContent =
+    `${state.drawn.length} / 75`;
+
+  const statuses = {
+    waiting: "Aguardando início",
+    active: "Evento em andamento",
+    paused: "Evento pausado",
+    finished: "Evento finalizado"
+  };
+
+  $("eventStatus").textContent =
+    statuses[state.eventStatus] || "—";
+
+  $("eventStatus").className =
+    "event-status " + state.eventStatus;
+
+  $("drawnNumbers").innerHTML = "";
+
+  state.drawn.forEach(number => {
+    const tag = document.createElement("span");
+    tag.textContent = number;
+    $("drawnNumbers").append(tag);
+  });
+
+  if (state.drawn.length) {
+    $("lastNumber").textContent =
+      state.drawn[state.drawn.length - 1];
+  }
+
+  if (myCard) {
+    [...$("card").children].forEach((cell, index) => {
+      const value = myCard.flat()[index];
+
+      cell.classList.toggle(
+        "marked",
+        value === "LIVRE" || state.drawn.includes(value)
+      );
+    });
+  }
+
+  $("prizeHistory").innerHTML = "";
+
+  if (!state.drawRecords.length) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "Nenhum brinde sorteado ainda.";
+    $("prizeHistory").append(empty);
+  }
+
+  state.drawRecords.forEach(record => {
+    const row = document.createElement("div");
+    row.className = "history-row";
+
+    const number = document.createElement("b");
+    number.textContent = `Nº ${record.number}`;
+
+    const title = document.createElement("span");
+    title.textContent = record.prizeName;
+
+    const description = document.createElement("small");
+    description.textContent = record.prizeDescription || "";
+
+    row.append(number, title, description);
+    $("prizeHistory").append(row);
+  });
+
+  if (isAdmin) renderPrizes(state.prizes);
+}
+
+// Editor dos brindes.
+function renderPrizes(prizes) {
+  const host = $("prizeEditor");
+  host.innerHTML = "";
+
+  prizes.forEach(prize => {
+    const row = document.createElement("div");
+    row.className = "prize-row";
+
+    const title = document.createElement("b");
+    title.textContent =
+      `BRINDE ${String(prize.id).padStart(2, "0")}`;
+
+    const name = document.createElement("input");
+    name.value = prize.name;
+    name.maxLength = 60;
+    name.placeholder = "Nome do prêmio";
+
+    const description = document.createElement("input");
+    description.value = prize.description;
+    description.maxLength = 180;
+    description.placeholder = "Descrição do prêmio";
+
+    const save = document.createElement("button");
+    save.className = "secondary";
+    save.textContent = "Salvar brinde";
+
+    save.addEventListener("click", () => {
+      socket.emit("editPrize", {
+        id: prize.id,
+        name: name.value,
+        description: description.value
+      });
+    });
+
+    row.append(title, name, description, save);
+    host.append(row);
+  });
+}
+
+// Controles administrativos.
+$("drawButton").addEventListener("click", () => {
+  socket.emit("draw");
+});
+
+$("startButton").addEventListener("click", () => {
+  socket.emit("eventControl", "start");
+});
+
+$("pauseButton").addEventListener("click", () => {
+  socket.emit("eventControl", "pause");
+});
+
+$("finishButton").addEventListener("click", () => {
+  if (confirm("Finalizar o evento?")) {
+    socket.emit("eventControl", "finish");
+  }
+});
+
+$("resetButton").addEventListener("click", () => {
+  if (confirm("Apagar os números e brindes sorteados e voltar ao início?")) {
+    socket.emit("eventControl", "reset");
+  }
+});
