@@ -45,9 +45,11 @@ function saveLastLogin() {
   if (!selectedCharacter || selectedCharacter.id === "magneto") return;
   try {
     localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify({
+      characterId: selectedCharacter.id,
       characterName: selectedCharacter.name,
       avatarIndex: selectedUploadedUrl ? 0 : selectedAvatar,
-      avatarUrl: selectedUploadedUrl || null
+      avatarUrl: selectedUploadedUrl || null,
+      savedAt: Date.now()
     }));
   } catch (_) {}
 }
@@ -59,7 +61,10 @@ async function restoreLastLogin() {
     const response = await fetch(`/api/characters/search?q=${encodeURIComponent(saved.characterName)}`);
     if (!response.ok) return;
     const characters = await response.json();
-    const character = characters.find(item => normalize(item.name) === normalize(saved.characterName));
+    const character = characters.find(item =>
+      (saved.characterId && item.id === saved.characterId) ||
+      normalize(item.name) === normalize(saved.characterName)
+    );
     if (!character || character.id === "magneto") return;
     selectCharacter(character);
     if (saved.avatarUrl) {
@@ -593,6 +598,14 @@ const howToWinButton = $("howToWinButton");
 if (howToWinButton) howToWinButton.addEventListener("click", () => $("howToWinModal").classList.toggle("hidden"));
 const closeHowToWin = $("closeHowToWin");
 if (closeHowToWin) closeHowToWin.addEventListener("click", () => $("howToWinModal").classList.add("hidden"));
+
+// Confirma visualmente quando o servidor gravar a edição do prêmio.
+socket.on("prizeSaved", data => {
+  showToast(`✅ ${data.name} salvo no servidor!`);
+});
+
+// Salva a última seleção também quando a página estiver sendo fechada/atualizada.
+window.addEventListener("pagehide", saveLastLogin);
 
 // Recupera o último personagem usado neste navegador, sem salvar senhas.
 restoreLastLogin();
