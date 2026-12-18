@@ -389,7 +389,7 @@ socket.on("state", state => {
 socket.on("numberDrawn", data => {
   $("lastNumber").textContent = data.number;
 
-  $("lastPrize").textContent = "🎁 Os prêmios serão entregues somente ao vencedor do SUPER BINGO.";
+  $("lastPrize").textContent = "🎁 O prêmio será revelado somente quando houver um vencedor.";
 
   showToast(`Número sorteado: ${data.number}`);
 });
