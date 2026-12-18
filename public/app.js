@@ -323,18 +323,17 @@ socket.on("state", state => {
 socket.on("numberDrawn", data => {
   $("lastNumber").textContent = data.number;
 
-  $("lastPrize").textContent = data.prize
-    ? `🎁 ${data.prize.name} — ${data.prize.description || "Prêmio do evento"}`
-    : "Todos os 30 brindes já foram atribuídos.";
+  $("lastPrize").textContent = "🎁 Os prêmios serão entregues somente ao vencedor do SUPER BINGO.";
 
   showToast(`Número sorteado: ${data.number}`);
 });
 
 socket.on("winAnnouncement", data => {
   const labels = { horizontal: "na HORIZONTAL", vertical: "na VERTICAL", diagonal: "na DIAGONAL", full: "completou a CARTELA INTEIRA" };
-  showToast(`🏆 ${data.character.toUpperCase()} ${labels[data.type]}! PARABÉNS!`);
+  const prizeText = data.prize ? ` 🎁 Prêmio: ${data.prize.name} — ${data.prize.description || "Parabéns!"}` : "";
+  showToast(`🏆 ${data.character.toUpperCase()} ${labels[data.type]}! PARABÉNS!${prizeText}`);
   const banner = $("winnerBanner");
-  banner.textContent = `🏆 ${data.character.toUpperCase()} ${labels[data.type]}! PARABÉNS!`;
+  banner.textContent = `🏆 ${data.character.toUpperCase()} ${labels[data.type]}! PARABÉNS!${prizeText}`;
   banner.classList.remove("hidden");
 });
 socket.on("errorMessage", showToast);
