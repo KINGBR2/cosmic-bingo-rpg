@@ -29,16 +29,16 @@
 </section>
 <section id="game" class="hidden">
 <div class="topline"><div><span class="muted">PERSONAGEM</span><strong id="playerName">—</strong></div><img id="profileAvatar" class="profile-avatar" alt="Imagem de perfil"><span id="adminBadge" class="badge hidden">ADMIN MAGNETO</span></div>
-<section class="panel"><div class="section-heading"><h2>Sua cartela</h2><span class="muted">BINGO 5 × 5</span></div>
+<section id="cardPanel" class="panel"><div class="section-heading"><h2>Sua cartela</h2><span class="muted">BINGO 5 × 5</span></div>
 <div class="bingo-head"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div><div id="card" class="bingo-card"></div><p class="hint">Os números sorteados são marcados automaticamente. Sua cartela fica salva pelo nome do personagem neste navegador/servidor.</p></section>
-<section class="panel"><div class="section-heading"><h2>Sorteio cósmico</h2><span id="drawCount" class="muted">0 / 75</span></div>
+<button id="howToWinButton" class="secondary hidden" type="button">Como ganhar?</button><div id="winnerBanner" class="winner-banner hidden" role="status" aria-live="polite"></div><section class="panel"><div class="section-heading"><h2>Sorteio cósmico</h2><span id="drawCount" class="muted">0 / 75</span></div>
 <div id="eventStatus" class="event-status">Aguardando início</div><div id="lastNumber" class="last-number">—</div><div id="lastPrize" class="last-prize">Os brindes aparecerão conforme os números forem sorteados.</div>
 <div id="drawnNumbers" class="drawn-numbers"></div></section>
 <section class="panel"><div class="section-heading"><h2>Brindes sorteados</h2><span class="muted">HISTÓRICO</span></div><div id="prizeHistory" class="history"><p class="hint">Nenhum brinde sorteado ainda.</p></div></section>
 <section id="adminPanel" class="panel hidden"><div class="section-heading"><h2>Painel do Magneto</h2><span class="badge">ADMIN</span></div>
 <p class="hint">Controle o evento e edite os 30 brindes. Cada um dos primeiros 30 números sorteados recebe um brinde aleatório, sem repetição.</p>
 <div class="admin-controls"><button id="startButton" class="primary">Iniciar evento</button><button id="pauseButton" class="secondary">Pausar evento</button><button id="finishButton" class="danger">Finalizar evento</button><button id="resetButton" class="secondary">Reiniciar evento e sorteio</button><button id="drawButton" class="primary">Embaralhar e sortear número</button></div>
-<h3>Editar brindes / prêmios</h3><div id="prizeEditor" class="prize-editor"></div></section>
+<h3>Cartelas de todos os jogadores</h3><div id="adminCards" class="admin-cards"></div><h3>Vencedores por categoria</h3><div id="winnerHistory" class="winner-history"></div><h3>Editar brindes / prêmios</h3><div id="prizeEditor" class="prize-editor"></div></section>
 </section>
 <div id="toast" role="status" aria-live="polite"></div><footer>COSMIC BINGO RPG <span>•</span> Evento da comunidade</footer>
 </main><script src="/socket.io/socket.io.js"></script><script src="app.js"></script></body></html>
