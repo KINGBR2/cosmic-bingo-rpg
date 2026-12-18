@@ -116,39 +116,84 @@ async function selectCharacter(character) {
   await searchCharacterImages(character);
 }
 
-// Busca imagens no Wikimedia Commons.
+// Busca imagens variadas e filtra resultados pouco relevantes do Wikimedia Commons.
 async function searchCharacterImages(character) {
-  const query = `${character.name} ${character.universe} character`;
+  const searchTerms = {
+    "iron-man": ["Iron Man Tony Stark Marvel character", "Iron Man Marvel armor"],
+    "spider-man": ["Spider-Man Peter Parker Marvel character", "Spider-Man Marvel suit"],
+    "captain-america": ["Captain America Steve Rogers Marvel character"],
+    "black-panther": ["Black Panther TChalla Marvel character"],
+    "doctor-strange": ["Doctor Strange Stephen Strange Marvel character"],
+    "wolverine": ["Wolverine Logan Marvel character"],
+    "scarlet-witch": ["Scarlet Witch Wanda Maximoff Marvel character"],
+    "wonder-woman": ["Wonder Woman Diana Prince DC character"],
+    "harley-quinn": ["Harley Quinn DC character"],
+    "joker": ["Joker DC Comics character"],
+    "superman": ["Superman Clark Kent DC character"],
+    "batman": ["Batman Bruce Wayne DC character"]
+  };
 
-  const params = new URLSearchParams({
-    action: "query",
-    format: "json",
-    origin: "*",
-    generator: "search",
-    gsrsearch: query,
-    gsrnamespace: "6",
-    gsrlimit: "15",
-    prop: "imageinfo",
-    iiprop: "url",
-    iiurlwidth: "500"
-  });
+  const queries = searchTerms[character.id] || [
+    `${character.name} ${character.universe} comic character`,
+    `${character.name} ${character.universe} superhero artwork`
+  ];
+
+  const rejected = /logo|icon|symbol|emblem|flag|font|字体|wallpaper.*text|meme|thumbnail|sprite sheet|合集/i;
 
   try {
-    const response = await fetch(
-      `https://commons.wikimedia.org/w/api.php?${params}`
-    );
+    const collected = [];
 
-    if (!response.ok) throw new Error("Falha nas imagens");
+    // Consultas em sequência para reduzir resultados repetidos e irrelevantes.
+    for (const query of queries) {
+      const params = new URLSearchParams({
+        action: "query",
+        format: "json",
+        origin: "*",
+        generator: "search",
+        gsrsearch: `filetype:bitmap "${query}" -logo -icon -symbol`,
+        gsrnamespace: "6",
+        gsrlimit: "25",
+        prop: "imageinfo",
+        iiprop: "url|size",
+        iiurlwidth: "640"
+      });
 
-    const data = await response.json();
-    const pages = Object.values(data.query?.pages || {});
+      const response = await fetch(
+        `https://commons.wikimedia.org/w/api.php?${params}`
+      );
+      if (!response.ok) continue;
 
-    const images = pages
-      .filter(page => page.imageinfo?.[0]?.thumburl)
-      .map(page => ({
-        url: page.imageinfo[0].thumburl,
-        title: page.title.replace(/^File:/, "")
-      }))
+      const data = await response.json();
+      const pages = Object.values(data.query?.pages || {});
+
+      pages.forEach(page => {
+        const info = page.imageinfo?.[0];
+        if (!info?.thumburl || !info.width || !info.height) return;
+        if (rejected.test(page.title)) return;
+
+        const ratio = info.width / info.height;
+        if (ratio < 0.48 || ratio > 2.1) return;
+
+        const title = page.title.replace(/^File:/, "");
+        const normalizedTitle = normalize(title);
+        const normalizedName = normalize(character.name);
+        const score =
+          (normalizedTitle.includes(normalizedName) ? 8 : 0) +
+          (normalizedTitle.includes(normalize(character.id.replace(/-/g, " "))) ? 5 : 0) +
+          (info.width >= 900 ? 2 : 0) +
+          (info.height >= 700 ? 1 : 0);
+
+        collected.push({
+          url: info.thumburl,
+          title,
+          score,
+          page: info.descriptionurl || ""
+        });
+      });
+    }
+
+    const images = collected
+      .sort((a, b) => b.score - a.score)
       .filter((image, index, list) =>
         list.findIndex(item => item.url === image.url) === index
       )
