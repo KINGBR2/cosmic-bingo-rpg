@@ -145,25 +145,46 @@ function clearAvatarPicker(message) {
   avatarHost.append(info);
 }
 
-// Busca personagens no catálogo do servidor.
+// Busca personagens no catálogo público estático para não depender da rota de busca do servidor.
+let characterCatalogPromise = null;
+
+function loadCharacterCatalog() {
+  if (!characterCatalogPromise) {
+    characterCatalogPromise = fetch("/characters.json?v=20261218-1", { cache: "no-store" })
+      .then(response => {
+        if (!response.ok) throw new Error("Catálogo indisponível (" + response.status + ")");
+        return response.json();
+      })
+      .then(list => {
+        if (!Array.isArray(list)) throw new Error("Formato do catálogo inválido");
+        return list;
+      })
+      .catch(error => {
+        characterCatalogPromise = null;
+        throw error;
+      });
+  }
+  return characterCatalogPromise;
+}
+
 async function searchCharacters(query) {
   if (searchController) searchController.abort();
-
   searchController = new AbortController();
+  const signal = searchController.signal;
 
   try {
-    const response = await fetch(
-      `/api/characters/search?q=${encodeURIComponent(query)}`,
-      { signal: searchController.signal }
-    );
-
-    if (!response.ok) throw new Error("Falha na busca");
-
-    const characters = await response.json();
-    renderSuggestions(characters);
+    const catalog = await loadCharacterCatalog();
+    if (signal.aborted) return;
+    const term = normalize(query);
+    const matches = catalog.filter(character =>
+      normalize(character.name).includes(term) ||
+      (character.aliases || []).some(alias => normalize(alias).includes(term))
+    ).slice(0, 10).map(({ id, name, universe }) => ({ id, name, universe }));
+    renderSuggestions(matches);
   } catch (error) {
-    if (error.name !== "AbortError") {
-      suggestions.textContent = "Não foi possível buscar personagens.";
+    if (error.name !== "AbortError" && !signal.aborted) {
+      console.error("Falha ao carregar catálogo:", error);
+      suggestions.textContent = "Não foi possível carregar o catálogo. Atualize a página e tente novamente.";
     }
   }
 }
