@@ -58,7 +58,8 @@ function loadState() {
       drawRecords: Array.isArray(d.drawRecords) ? d.drawRecords : [],
       players: d.players && typeof d.players === "object" ? d.players : {},
       eventStatus: ["waiting", "active", "paused", "finished"].includes(d.eventStatus)
-        ? d.eventStatus : "waiting"
+        ? d.eventStatus : "waiting",
+      winners: d.winners && typeof d.winners === "object" ? d.winners : { horizontal: null, vertical: null, diagonal: null, full: null }
     };
   } catch {
     return {
@@ -66,7 +67,8 @@ function loadState() {
       drawn: [],
       drawRecords: [],
       players: {},
-      eventStatus: "waiting"
+      eventStatus: "waiting",
+      winners: { horizontal: null, vertical: null, diagonal: null, full: null }
     };
   }
 }
@@ -107,7 +109,8 @@ function saveState() {
     drawn: state.drawn,
     drawRecords: state.drawRecords,
     players: state.players,
-    eventStatus: state.eventStatus
+    eventStatus: state.eventStatus,
+    winners: state.winners
   }, null, 2));
 }
 
@@ -194,24 +197,66 @@ function makeCard() {
   return card;
 }
 
-function publicState() {
-  return {
+function publicState(forAdmin = false) {
+  const result = {
     prizes: state.prizes,
     drawn: state.drawn,
     drawRecords: state.drawRecords,
     eventStatus: state.eventStatus,
+    winners: state.winners,
     players: Object.values(state.players).map(p => ({
       character: p.character,
       characterId: p.characterId || null,
       avatarIndex: p.avatarIndex,
-      avatarUrl: p.avatarUrl || null,
-      card: p.card
+      avatarUrl: p.avatarUrl || null
     }))
   };
+  if (forAdmin) {
+    result.adminCards = Object.values(state.players).map(p => ({
+      character: p.character,
+      card: p.card,
+      avatarUrl: p.avatarUrl || null
+    }));
+  }
+  return result;
 }
 
 function broadcast() {
-  io.emit("state", publicState());
+  for (const socket of io.sockets.sockets.values()) {
+    socket.emit("state", publicState(Boolean(socket.data.isAdmin)));
+  }
+}
+
+function hasLine(card, drawn, cells) {
+  return cells.every(([r, c]) => card[r][c] === "LIVRE" || drawn.includes(card[r][c]));
+}
+
+function checkWinners() {
+  const lines = {
+    horizontal: Array.from({length:5}, (_,r) => Array.from({length:5},(_,c)=>[r,c])),
+    vertical: Array.from({length:5}, (_,c) => Array.from({length:5},(_,r)=>[r,c])),
+    diagonal: [
+      Array.from({length:5},(_,i)=>[i,i]),
+      Array.from({length:5},(_,i)=>[i,4-i])
+    ]
+  };
+  for (const player of Object.values(state.players)) {
+    for (const type of ["horizontal","vertical","diagonal"]) {
+      if (state.winners[type]) continue;
+      if (lines[type].some(line => hasLine(player.card, state.drawn, line))) {
+        state.winners[type] = player.character;
+        io.emit("winAnnouncement", { character: player.character, type });
+      }
+    }
+    if (!state.winners.full && player.card.every(row =>
+      row.every(value => value === "LIVRE" || state.drawn.includes(value))
+    )) {
+      state.winners.full = player.character;
+      state.eventStatus = "finished";
+      io.emit("winAnnouncement", { character: player.character, type: "full" });
+      break;
+    }
+  }
 }
 
 // Controle de conexões ativas por personagem
@@ -222,43 +267,38 @@ io.on("connection", socket => {
 
   socket.on("join", (data = {}) => {
     const name = String(data.character || "").trim().slice(0, 28);
-
-    if (!name) {
-      return socket.emit("errorMessage", "Digite o nome do personagem.");
-    }
-
+    if (!name) return socket.emit("errorMessage", "Digite o nome do personagem.");
     const character = findCharacter(name);
+    if (!character) return socket.emit("errorMessage", "Personagem não encontrado. Escolha um personagem da Marvel ou DC.");
 
-    if (!character) {
-      return socket.emit(
-        "errorMessage",
-        "Personagem não encontrado. Escolha um personagem da Marvel ou DC."
-      );
-    }
-
-    // O nome precisa corresponder ao personagem oficial.
-    const key = `character:${character.id}`;
-
-    // Impede duas conexões simultâneas com o mesmo personagem.
-    const activeSocket = activeCharacters.get(character.id);
-
-    if (activeSocket && activeSocket !== socket.id) {
-      return socket.emit(
-        "errorMessage",
-        "Este personagem já está sendo utilizado por outra pessoa."
-      );
-    }
-
-    const isAdmin =
-      character.id === "magneto" &&
+    const isMagneto = character.id === "magneto";
+    const isAdmin = isMagneto &&
       typeof data.adminPassword === "string" &&
       data.adminPassword.length > 0 &&
       data.adminPassword === ADMIN_PASSWORD;
+    if (isMagneto && !isAdmin) {
+      return socket.emit("errorMessage", "A senha administrativa do Magneto está incorreta.");
+    }
 
-    const avatarIndex = Math.max(
-      0,
-      Math.min(2, Number(data.avatarIndex) || 0)
-    );
+    const activeSocket = activeCharacters.get(character.id);
+    if (activeSocket && activeSocket !== socket.id) {
+      return socket.emit("errorMessage", "Este personagem já está sendo utilizado por outra pessoa.");
+    }
+
+    if (isAdmin) {
+      activeCharacters.set(character.id, socket.id);
+      socket.data.characterId = character.id;
+      socket.data.isAdmin = true;
+      socket.emit("joined", {
+        character: character.name, characterId: character.id,
+        card: null, avatarUrl: null, isAdmin: true
+      });
+      socket.emit("state", publicState(true));
+      return;
+    }
+
+    const key = `character:${character.id}`;
+    const avatarIndex = Math.max(0, Math.min(1, Number(data.avatarIndex) || 0));
     const requestedAvatarUrl = typeof data.avatarUrl === "string" ? data.avatarUrl : "";
     const filename = path.basename(requestedAvatarUrl);
     const storedAvatar = path.join(AVATAR_DIR, filename);
@@ -269,36 +309,25 @@ io.on("connection", socket => {
 
     if (!state.players[key]) {
       state.players[key] = {
-        character: character.name,
-        characterId: character.id,
-        card: makeCard(),
-        avatarIndex,
-        avatarUrl
+        character: character.name, characterId: character.id,
+        card: makeCard(), avatarIndex, avatarUrl
       };
     } else {
-      state.players[key].character = character.name;
-      state.players[key].characterId = character.id;
-      state.players[key].avatarIndex = avatarIndex;
-      state.players[key].avatarUrl = avatarUrl;
+      Object.assign(state.players[key], {
+        character: character.name, characterId: character.id,
+        avatarIndex, avatarUrl
+      });
     }
-
     activeCharacters.set(character.id, socket.id);
-
     saveState();
-
     socket.data.playerKey = key;
     socket.data.characterId = character.id;
-    socket.data.isAdmin = isAdmin;
-
+    socket.data.isAdmin = false;
     socket.emit("joined", {
       character: state.players[key].character,
-      characterId: character.id,
-      card: state.players[key].card,
-      avatarIndex: state.players[key].avatarIndex,
-      avatarUrl: state.players[key].avatarUrl || null,
-      isAdmin
+      characterId: character.id, card: state.players[key].card,
+      avatarIndex, avatarUrl, isAdmin: false
     });
-
     broadcast();
   });
 
@@ -334,6 +363,7 @@ io.on("connection", socket => {
     ];
 
     state.drawn.push(number);
+    checkWinners();
 
     const used = new Set(
       state.drawRecords.map(r => r.prizeId)
@@ -414,6 +444,7 @@ io.on("connection", socket => {
     } else if (action === "reset") {
       state.drawn = [];
       state.drawRecords = [];
+      state.winners = { horizontal: null, vertical: null, diagonal: null, full: null };
       state.eventStatus = "waiting";
     }
 
