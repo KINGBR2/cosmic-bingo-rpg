@@ -41,19 +41,26 @@ const avatarUpload = multer({
   }
 });
 
+const prizeCategories = ["horizontal", "vertical", "diagonal", "full"];
 const defaultPrizes = Array.from({ length: 30 }, (_, i) => ({
   id: i + 1,
   name: `Prêmio ${String(i + 1).padStart(2, "0")}`,
   description: "Edite este prêmio no painel do Magneto."
 }));
+const makePrizeLists = source => Object.fromEntries(prizeCategories.map(category => [category, (source || defaultPrizes).map(item => ({ ...item }))]));
 
 function loadState() {
   try {
     const d = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
 
     return {
-      prizes: Array.isArray(d.prizes) && d.prizes.length >= 30
-        ? d.prizes : defaultPrizes,
+      prizes: Array.isArray(d.prizes) && d.prizes.length >= 30 ? d.prizes : defaultPrizes,
+      prizesByCategory: d.prizesByCategory && typeof d.prizesByCategory === "object"
+        ? Object.fromEntries(prizeCategories.map(category => [category, Array.isArray(d.prizesByCategory[category]) ? d.prizesByCategory[category] : (Array.isArray(d.prizes) && d.prizes.length >= 30 ? d.prizes : defaultPrizes).map(item => ({ ...item }))]))
+        : makePrizeLists(Array.isArray(d.prizes) && d.prizes.length >= 30 ? d.prizes : defaultPrizes),
+      prizesAwardedByCategory: d.prizesAwardedByCategory && typeof d.prizesAwardedByCategory === "object"
+        ? Object.fromEntries(prizeCategories.map(category => [category, Array.isArray(d.prizesAwardedByCategory[category]) ? d.prizesAwardedByCategory[category] : []]))
+        : Object.fromEntries(prizeCategories.map(category => [category, []])),
       drawn: Array.isArray(d.drawn) ? d.drawn : [],
       drawRecords: Array.isArray(d.drawRecords) ? d.drawRecords : [],
       prizesAwarded: Array.isArray(d.prizesAwarded) ? d.prizesAwarded : [],
@@ -66,6 +73,8 @@ function loadState() {
   } catch {
     return {
       prizes: defaultPrizes,
+      prizesByCategory: makePrizeLists(defaultPrizes),
+      prizesAwardedByCategory: Object.fromEntries(prizeCategories.map(category => [category, []])),
       drawn: [],
       drawRecords: [],
       prizesAwarded: [],
@@ -110,6 +119,8 @@ migratePlayers();
 function saveState() {
   fs.writeFileSync(DATA_FILE, JSON.stringify({
     prizes: state.prizes,
+    prizesByCategory: state.prizesByCategory,
+    prizesAwardedByCategory: state.prizesAwardedByCategory,
     drawn: state.drawn,
     drawRecords: state.drawRecords,
     prizesAwarded: state.prizesAwarded,
@@ -227,6 +238,7 @@ function publicState(forAdmin = false) {
   };
   if (forAdmin) {
     result.prizes = state.prizes;
+    result.prizesByCategory = state.prizesByCategory;
     result.adminCards = Object.values(state.players).map(p => ({
       character: p.character,
       card: p.card,
@@ -402,12 +414,15 @@ io.on("connection", socket => {
       state.eventStatus = "finished";
     }
 
-    // Cada vitória válida recebe o próximo prêmio disponível, sem depender da categoria.
-    const nextPrize = [...state.prizes].sort((a, b) => Number(a.id) - Number(b.id))
-      .find(item => !state.prizesAwarded.includes(Number(item.id)));
+    // Cada categoria possui sua própria fila independente de prêmios.
+    const categoryPrizes = state.prizesByCategory[type] || [];
+    const awardedIds = state.prizesAwardedByCategory[type] || [];
+    const nextPrize = [...categoryPrizes].sort((a, b) => Number(a.id) - Number(b.id))
+      .find(item => !awardedIds.includes(Number(item.id)));
     if (nextPrize) {
       prize = nextPrize;
-      state.prizesAwarded.push(Number(nextPrize.id));
+      awardedIds.push(Number(nextPrize.id));
+      state.prizesAwardedByCategory[type] = awardedIds;
       state.drawRecords.push({
         number: state.drawn[state.drawn.length - 1] || null,
         prizeId: nextPrize.id,
@@ -452,6 +467,25 @@ io.on("connection", socket => {
     });
     saveState();
     socket.emit("prizeBackupRestored");
+    broadcast();
+  });
+
+  socket.on("editCategoryPrize", (data = {}) => {
+    if (!socket.data.isAdmin) return socket.emit("errorMessage", "Acesso administrativo necessário.");
+    const category = String(data.category || "");
+    if (!prizeCategories.includes(category)) return socket.emit("errorMessage", "Categoria inválida.");
+    const prize = (state.prizesByCategory[category] || []).find(p => Number(p.id) === Number(data.id));
+    if (!prize) return socket.emit("errorMessage", "Prêmio não encontrado.");
+    prize.name = String(data.name || "").trim().slice(0, 60) || `Prêmio ${data.id}`;
+    prize.description = String(data.description || "").trim().slice(0, 180);
+    state.drawRecords.forEach(record => {
+      if (record.category === category && Number(record.prizeId) === Number(prize.id)) {
+        record.prizeName = prize.name;
+        record.prizeDescription = prize.description;
+      }
+    });
+    saveState();
+    socket.emit("prizeSaved", { id: prize.id, name: prize.name, category });
     broadcast();
   });
 
