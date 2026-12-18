@@ -156,3 +156,17 @@ footer span { color: var(--purple); padding: 0 5px; }
 .avatar-upload button:disabled { opacity: .65; cursor: wait; }
 .upload-preview { display: flex; align-items: center; gap: 12px; color: #e9d5ff; font-size: .82rem; }
 .upload-preview img { width: 76px; height: 76px; object-fit: cover; border-radius: 12px; border: 1px solid var(--purple-bright); }
+
+/* Avatares padrão e avisos de vitória */
+.avatar-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.winner-banner { margin: 12px 0 18px; padding: 17px; text-align: center; border: 1px solid #d8a5ff; border-radius: 14px; background: linear-gradient(135deg,#352047,#1b1028); color: #f3d7ff; font-weight: 900; box-shadow: 0 0 24px #a855f744; }
+.admin-cards { display: grid; gap: 16px; }
+.admin-card-entry { padding: 13px; border: 1px solid var(--line); border-radius: 13px; background: rgba(8,6,15,.35); }
+.admin-card-entry h4 { margin: 0 0 10px; color: var(--purple-bright); }
+.admin-card-entry .cell { font-size: clamp(.6rem,2.8vw,.9rem); }
+.winner-history p { margin: 7px 0; color: var(--muted); }
+.how-to-win { position: fixed; z-index: 30; inset: 0; display: grid; place-items: center; padding: 18px; background: #05030bdc; }
+.how-to-win-content { width: min(100%,520px); padding: 23px; border: 1px solid var(--line); border-radius: 18px; background: #171022; box-shadow: 0 20px 60px #0009; }
+.how-to-win-content h2 { margin-top: 0; color: var(--purple-bright); }
+.how-to-win-content li { margin: 10px 0; line-height: 1.45; }
+.how-to-win-content button { width: 100%; margin-top: 12px; }
