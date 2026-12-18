@@ -178,3 +178,12 @@ footer span { color: var(--purple); padding: 0 5px; }
 .claim-button:disabled { opacity: .48; cursor: not-allowed; filter: grayscale(.35); }
 .claim-button.super-bingo { grid-column: 1 / -1; border-color: #f2c879; background: linear-gradient(135deg,#63431c,#382344); color: #ffe6ad; box-shadow: 0 0 18px rgba(242,200,121,.15); }
 @media (max-width: 380px) { .claim-controls { grid-template-columns: 1fr; } .claim-button.super-bingo { grid-column: auto; } }
+
+/* Lista pública de participantes e placar acumulado */
+.player-roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.roster-player { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 10px; border: 1px solid rgba(190,132,255,.18); border-radius: 13px; background: rgba(8,6,15,.38); }
+.roster-avatar { width: 54px; height: 54px; flex: 0 0 54px; object-fit: cover; border-radius: 12px; border: 1px solid rgba(216,165,255,.45); background: var(--surface-3); }
+.roster-info { display: grid; gap: 5px; min-width: 0; }
+.roster-info strong { overflow-wrap: anywhere; color: #f3e8ff; font-size: .9rem; }
+.roster-info span { color: var(--purple-bright); font-size: .78rem; font-weight: 850; }
+@media (max-width: 480px) { .player-roster { grid-template-columns: 1fr; } }
